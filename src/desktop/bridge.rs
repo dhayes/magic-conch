@@ -70,6 +70,8 @@ pub(crate) enum Request {
     FocusContext {
         session_id: String,
         window: super::focus_context::WindowMatch,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        control: Option<crate::observation::ControlQuery>,
     },
     InspectWindow {
         session_id: String,

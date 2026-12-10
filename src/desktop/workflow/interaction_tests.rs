@@ -34,6 +34,29 @@ fn focused() -> (Value, CallToolResult) {
 }
 
 #[tokio::test]
+async fn control_wait_rejects_an_older_panel_before_a_prefix_can_dispatch() {
+    let workflow: Workflow = serde_json::from_value(json!({
+        "request_id":"open-and-wait", "session_id":SESSION, "window":{"app":"editor"},
+        "steps":[
+            {"op":"key","key":"enter"},
+            {"op":"wait","window":{"app":"editor"},"control":{"name":"Save","role":"button"}}
+        ]
+    }))
+    .unwrap();
+    with_scripted_panel(vec![status()], async {
+        let reply = WorkflowClient::default()
+            .execute(workflow, CancellationToken::new())
+            .await
+            .structured_content
+            .unwrap();
+        assert_eq!(reply["status"], "unsupported");
+        assert_eq!(reply["input_dispatch"], "not_dispatched");
+        assert_eq!(reply["steps"], json!([]));
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn fresh_wait_evidence_serves_an_independent_key_decision_once() {
     let client = WorkflowClient::default();
     let key = json!({"PressKey":{"session_id":SESSION,"key":"enter","frame_id":TOKEN}});

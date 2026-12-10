@@ -113,6 +113,10 @@ async fn desktop_steps_firefox_form_over_stdio() -> Result<()> {
         true
     );
     assert_eq!(
+        context["observation"]["sharing"]["supports_workflow_control_wait"],
+        true
+    );
+    assert_eq!(
         context["observation"]["sharing"]["control_state"],
         "agent_ready"
     );
@@ -215,20 +219,37 @@ async fn desktop_steps_firefox_form_over_stdio() -> Result<()> {
     assert_eq!(replayed["replayed"], true, "{replayed}");
     assert_eq!(replayed["steps"], stopped["steps"], "{replayed}");
 
+    for (name, expected) in [("Offline", "timed_out"), ("Entfernen", "ambiguous")] {
+        let reply = adapter.tool_reply("desktop_steps", json!({
+            "session_id":session,"request_id":format!("wait-for-{name}"),
+            "steps":[
+                {"op":"wait","window":window,"control":{"name":name,"role":"button"},"timeout_ms":1000},
+                {"op":"key","key":"enter"}
+            ]
+        })).await?;
+        let receipt = &reply["structuredContent"];
+        assert_eq!(receipt["status"], "stopped", "{receipt}");
+        assert_eq!(receipt["steps"].as_array().unwrap().len(), 1);
+        assert_eq!(receipt["steps"][0]["status"], expected, "{receipt}");
+        assert!(receipt["steps"][0]["elapsed_ms"].is_u64());
+    }
+
     // The final focus event reports field values and click counts after both replays.
-    adapter
+    let ready = adapter
         .tool(
             "desktop_steps",
             json!({
                 "session_id": session,
                 "request_id": "focus-sibling-after-replay",
                 "steps": [
-                    {"op":"wait", "window":window},
+                    {"op":"wait", "window":window, "control":{"name":"Zweitadresse", "role":"text_field"}},
                     {"op":"click", "control":{"name":"Zweitadresse", "role":"text_field"}}
                 ]
             }),
         )
         .await?;
+    assert_eq!(ready["structuredContent"]["steps"][0]["status"], "ok");
+    assert_eq!(ready["structuredContent"]["steps"][1]["status"], "sent");
     let final_state = timeout(WAIT, async {
         while let Some(body) = updates.recv().await {
             let state: Value = serde_json::from_str(&body)?;

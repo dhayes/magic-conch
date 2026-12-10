@@ -10,6 +10,7 @@ use serde_json::json;
 use tokio::net::UnixStream;
 
 use super::{Controller, Session, bridge};
+use crate::observation::{ControlQuery, ControlState};
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -54,6 +55,7 @@ impl Controller {
         socket: &mut UnixStream,
         session_id: &str,
         window: &WindowMatch,
+        control: Option<&ControlQuery>,
     ) -> Result<()> {
         let Some((session, mut lease)) = self.observe() else {
             return bridge::write(socket, &unavailable("not_sharing")).await;
@@ -68,7 +70,7 @@ impl Controller {
                 socket,
                 async {
                     Ok(self
-                        .focus_context(&session, session_id, generation, window)
+                        .focus_context(&session, session_id, generation, window, control)
                         .await)
                 },
                 async {
@@ -85,9 +87,13 @@ impl Controller {
         session_id: &str,
         generation: u64,
         window: &WindowMatch,
+        control: Option<&ControlQuery>,
     ) -> CallToolResult {
         if window.validate().is_err() {
             return unavailable("invalid_window_match");
+        }
+        if control.is_some_and(|control| control.validate().is_err()) {
+            return unavailable("invalid_control_match");
         }
         let Session::X11(sharing) = session else {
             return unavailable("unsupported");
@@ -114,6 +120,32 @@ impl Controller {
 
         let observed_at = Instant::now();
         let focus = sharing.match_keyboard_focus(window).await;
+        let focus = match (focus, control) {
+            (Ok(Some(focus)), Some(control)) => {
+                let Ok((scope, matches)) =
+                    Self::lookup_accessible_matches(sharing, control, false).await
+                else {
+                    return unavailable("control_lookup_unavailable");
+                };
+                if focus.managed_window != Some(scope.xid) || focus.leaf != scope.focus {
+                    return CallToolResult::structured(json!({"status":"miss"}));
+                }
+                match matches.as_slice() {
+                    [target] if target.control.state == ControlState::Enabled => (),
+                    [] | [_] => return CallToolResult::structured(json!({"status":"miss"})),
+                    _ => {
+                        return CallToolResult::structured(json!({
+                            "status":"ambiguous", "reason":"More than one visible control matches the readiness check."
+                        }));
+                    }
+                }
+                sharing
+                    .match_keyboard_focus(window)
+                    .await
+                    .map(|latest| latest.filter(|latest| *latest == focus))
+            }
+            (focus, _) => focus,
+        };
         let mut state = self.state.lock().unwrap();
         if state.generation != generation
             || state.session_id != session_id

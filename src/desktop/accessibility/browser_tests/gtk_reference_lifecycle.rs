@@ -54,6 +54,9 @@ def command(fd, condition):
         global modal
         modal = Gtk.FileChooserDialog(title="Save As", parent=original, action=Gtk.FileChooserAction.SAVE)
         modal.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.ACCEPT)
+        cancel = modal.get_widget_for_response(Gtk.ResponseType.CANCEL)
+        cancel.set_sensitive(False)
+        GLib.timeout_add(300, lambda: cancel.set_sensitive(True) or False)
         modal.set_current_folder(os.environ["XDG_RUNTIME_DIR"])
         modal.set_current_name("")
         modal.set_default_size(700, 500)
@@ -239,8 +242,24 @@ async fn replacing_a_modal_or_provider_invalidates_gtk_references_over_stdio() -
     assert_eq!(replacement.reply().await?, "0:0");
     // GTK's native Save As dialog contains a second file-chooser accessibility
     // object. Its unnamed, focused filename field must remain discoverable.
-    replacement.command(b"chooser\n").await?;
-    focus_mapped(&x11, root_id, active, replacement.reply().await?.parse()?).await?;
+    let open = async {
+        replacement.command(b"chooser\n").await?;
+        focus_mapped(&x11, root_id, active, replacement.reply().await?.parse()?).await
+    };
+    let (observed, ()) = tokio::try_join!(
+        client.tool(
+            "desktop_steps",
+            json!({
+                "request_id":"wait-for-save-dialog", "session_id":session,
+                "steps":[{"op":"wait","window":{"title_contains":"Save As"},
+                    "control":{"name":"Cancel","role":"button"},"timeout_ms":5000}],
+                "observe":"window","observe_query":"text_field",
+            })
+        ),
+        open,
+    )?;
+    assert_eq!(observed["structuredContent"]["steps"][0]["status"], "ok");
+    assert!(observed["structuredContent"]["observation_elapsed_ms"].is_u64());
     let field = timeout(WAIT, async {
         loop {
             let reply = client
