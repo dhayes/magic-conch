@@ -110,7 +110,7 @@ Section: utils
 Priority: optional
 Maintainer: Linux Desktop MCP maintainers
 Installed-Size: $(du --apparent-size -sk "$package" | cut -f1)
-Homepage: https://github.com/dhayes/linux-desktop-mcp
+Homepage: https://github.com/dhayes/magic-conch
 Depends: $dependencies, python3-gi, gir1.2-gtk-3.0, librsvg2-common
 Recommends: xdg-desktop-portal
 Description: Share a Linux display with a local MCP client

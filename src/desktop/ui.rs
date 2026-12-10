@@ -178,10 +178,7 @@ fn panel(
         "{APP_NAME} {} · Developer preview",
         env!("CARGO_PKG_VERSION")
     )));
-    let project = gtk::LinkButton::with_label(
-        "https://github.com/dhayes/linux-desktop-mcp",
-        "Project repository",
-    );
+    let project = gtk::LinkButton::with_label(env!("CARGO_PKG_REPOSITORY"), "Project repository");
     project.set_halign(gtk::Align::Start);
     about.append(&project);
     window.set_child(Some(&column));
