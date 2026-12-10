@@ -56,7 +56,7 @@ def validate_graph(onnx, path):
     inspect(model.graph)
 
 
-def inputs(np, tokenizer, state, instruction, options):
+def inputs(np, tokenizer, state, instruction, options, question_type="choice"):
     # Model input layout from the pinned exporter's src/index.ts.
     def encode(text):
         return tokenizer.encode(text, add_special_tokens=False).ids
@@ -70,7 +70,7 @@ def inputs(np, tokenizer, state, instruction, options):
         parts = [part[:per_option] for part in parts]
         head_budget = HEAD_SIZE - sum(map(len, parts))
 
-    ids = [1] + encode("choice question: " + instruction)[:max(8, head_budget)] + [1]
+    ids = [1] + encode(question_type + " question: " + instruction)[:max(8, head_budget)] + [1]
     markers = []
     for part in parts:
         markers.append(len(ids))
@@ -85,7 +85,7 @@ def inputs(np, tokenizer, state, instruction, options):
         "attention_mask": np.array([[1] * used + [0] * (CONTEXT_SIZE - used)], dtype=np.int64),
         "marker_pos": np.array([markers + [0] * (OPTIONS - count)], dtype=np.int64),
         "marker_mask": np.array([[True] * count + [False] * (OPTIONS - count)], dtype=np.bool_),
-        "qtype": np.array([0], dtype=np.int64),
+        "qtype": np.array([{"choice": 0, "noul": 2}[question_type]], dtype=np.int64),
     }
     return [label for label, _ in options], feeds
 

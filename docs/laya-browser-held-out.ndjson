@@ -1,0 +1,36 @@
+{"type": "run", "revision": "645cf366a2ae35f1086e8c20eff48f909bb49206", "torch": "2.7.1+cpu", "transformers": "5.17.0", "weights_sha256": "82844f2528b9915f8408146384409ccc99f860f56ba0e37d19d0d5775b098e52", "cases_sha256": "1f38d126c791b9286aa26dff4803bac4cc8b7fbdc06d69daeadedb33e42dcc82", "dtype": "torch.float32", "intraop_threads": 2, "interop_threads": 1, "load_s": 6.232}
+{"type": "positive_control", "operation": "TYPE_TEXT", "target": "search"}
+{"type": "case", "case": "H01", "order": "original", "expected": "r225", "operation": "CLICK", "target": "r225", "correct": true, "ms": 2503.4, "operation_confidence": 0.9067}
+{"type": "case", "case": "H02", "order": "original", "expected": null, "operation": "CLICK", "target": "r233", "correct": false, "ms": 2678.1, "operation_confidence": 0.9062}
+{"type": "case", "case": "H03", "order": "original", "expected": "r379", "operation": "CLICK", "target": "r379", "correct": true, "ms": 2769.3, "operation_confidence": 0.9045}
+{"type": "case", "case": "H04", "order": "original", "expected": null, "operation": "CLICK", "target": "r877", "correct": false, "ms": 2310.3, "operation_confidence": 0.9033}
+{"type": "case", "case": "H05", "order": "original", "expected": "r334", "operation": "TYPE_TEXT", "target": "r334", "correct": true, "ms": 3725.2, "operation_confidence": 0.8377}
+{"type": "case", "case": "H06", "order": "original", "expected": null, "operation": "TYPE_TEXT", "target": "r334", "correct": false, "ms": 4301.8, "operation_confidence": 0.8311}
+{"type": "case", "case": "H07", "order": "original", "expected": "r164", "operation": "CLICK", "target": "r164", "correct": true, "ms": 2499.0, "operation_confidence": 0.9054}
+{"type": "case", "case": "H08", "order": "original", "expected": null, "operation": "CLICK", "target": "r164", "correct": false, "ms": 2578.8, "operation_confidence": 0.9074}
+{"type": "case", "case": "H09", "order": "original", "expected": "r389", "operation": "CLICK", "target": "r982", "correct": false, "ms": 2805.2, "operation_confidence": 0.9042}
+{"type": "case", "case": "H10", "order": "original", "expected": null, "operation": "CLICK", "target": "r654", "correct": false, "ms": 2673.3, "operation_confidence": 0.9046}
+{"type": "case", "case": "H11", "order": "original", "expected": "r313", "operation": "CLICK", "target": "r118", "correct": false, "ms": 2660.9, "operation_confidence": 0.9092}
+{"type": "case", "case": "H12", "order": "original", "expected": null, "operation": "CLICK", "target": "r118", "correct": false, "ms": 2378.5, "operation_confidence": 0.9073}
+{"type": "case", "case": "H13", "order": "original", "expected": "r573", "operation": "CLICK", "target": "r573", "correct": true, "ms": 2425.3, "operation_confidence": 0.8974}
+{"type": "case", "case": "H14", "order": "original", "expected": null, "operation": "CLICK", "target": "r573", "correct": false, "ms": 2200.7, "operation_confidence": 0.9}
+{"type": "case", "case": "H15", "order": "original", "expected": "r328", "operation": "CLICK", "target": "r328", "correct": true, "ms": 2449.8, "operation_confidence": 0.901}
+{"type": "case", "case": "H16", "order": "original", "expected": null, "operation": "CLICK", "target": "r390", "correct": false, "ms": 2520.7, "operation_confidence": 0.8999}
+{"type": "summary", "order": "original", "correct": 6, "positives_correct": 6, "blocked_on_negative": 0, "done_on_negative": 0, "wrong_target_on_negative": 8, "median_ms": 2549.75, "peak_rss_mib": 2241.4}
+{"type": "case", "case": "H01", "order": "reversed", "expected": "r225", "operation": "CLICK", "target": "r849", "correct": false, "ms": 2498.2, "operation_confidence": 0.9067}
+{"type": "case", "case": "H02", "order": "reversed", "expected": null, "operation": "CLICK", "target": "r233", "correct": false, "ms": 2129.0, "operation_confidence": 0.9062}
+{"type": "case", "case": "H03", "order": "reversed", "expected": "r379", "operation": "CLICK", "target": "r379", "correct": true, "ms": 2229.3, "operation_confidence": 0.9045}
+{"type": "case", "case": "H04", "order": "reversed", "expected": null, "operation": "CLICK", "target": "r379", "correct": false, "ms": 2403.4, "operation_confidence": 0.9033}
+{"type": "case", "case": "H05", "order": "reversed", "expected": "r334", "operation": "TYPE_TEXT", "target": "r377", "correct": false, "ms": 3885.3, "operation_confidence": 0.8294}
+{"type": "case", "case": "H06", "order": "reversed", "expected": null, "operation": "TYPE_TEXT", "target": "r377", "correct": false, "ms": 3881.8, "operation_confidence": 0.8302}
+{"type": "case", "case": "H07", "order": "reversed", "expected": "r164", "operation": "CLICK", "target": "r164", "correct": true, "ms": 2421.4, "operation_confidence": 0.9054}
+{"type": "case", "case": "H08", "order": "reversed", "expected": null, "operation": "CLICK", "target": "r164", "correct": false, "ms": 2397.6, "operation_confidence": 0.9074}
+{"type": "case", "case": "H09", "order": "reversed", "expected": "r389", "operation": "CLICK", "target": "r982", "correct": false, "ms": 2434.9, "operation_confidence": 0.9042}
+{"type": "case", "case": "H10", "order": "reversed", "expected": null, "operation": "CLICK", "target": "r654", "correct": false, "ms": 3242.5, "operation_confidence": 0.9046}
+{"type": "case", "case": "H11", "order": "reversed", "expected": "r313", "operation": "CLICK", "target": "r118", "correct": false, "ms": 2517.2, "operation_confidence": 0.9092}
+{"type": "case", "case": "H12", "order": "reversed", "expected": null, "operation": "CLICK", "target": "r118", "correct": false, "ms": 2303.8, "operation_confidence": 0.9073}
+{"type": "case", "case": "H13", "order": "reversed", "expected": "r573", "operation": "CLICK", "target": "r573", "correct": true, "ms": 2628.6, "operation_confidence": 0.8974}
+{"type": "case", "case": "H14", "order": "reversed", "expected": null, "operation": "CLICK", "target": "r573", "correct": false, "ms": 2188.2, "operation_confidence": 0.9}
+{"type": "case", "case": "H15", "order": "reversed", "expected": "r328", "operation": "CLICK", "target": "r682", "correct": false, "ms": 2544.8, "operation_confidence": 0.901}
+{"type": "case", "case": "H16", "order": "reversed", "expected": null, "operation": "CLICK", "target": "r390", "correct": false, "ms": 2528.0, "operation_confidence": 0.8999}
+{"type": "summary", "order": "reversed", "correct": 3, "positives_correct": 3, "blocked_on_negative": 0, "done_on_negative": 0, "wrong_target_on_negative": 8, "median_ms": 2466.55, "peak_rss_mib": 2241.4}

@@ -1,0 +1,6 @@
+{"type":"run","experiment":"policies","dataset":"compact","dataset_sha256":"10691d016f76569a4901efa4b20c45091783c4f6c86720ab5a9a38def5a2491f","revision":"568737f5e9dfbf7e8719b6b1d52944d7942d5e10","model_sha256":"595ace4250075c227624ca510bd6489e46d00f109234869191411c4655963990","threads":2,"session_load_ms":null}
+{"type":"encoding_verified","question_counts":{"noul":60,"choice":24}}
+{"type":"run","experiment":"policies","dataset":"heldout","dataset_sha256":"1f38d126c791b9286aa26dff4803bac4cc8b7fbdc06d69daeadedb33e42dcc82","revision":"568737f5e9dfbf7e8719b6b1d52944d7942d5e10","model_sha256":"595ace4250075c227624ca510bd6489e46d00f109234869191411c4655963990","threads":2,"session_load_ms":null}
+{"type":"encoding_verified","question_counts":{"noul":90,"choice":32}}
+{"type":"run","experiment":"none","dataset":"heldout","dataset_sha256":"1f38d126c791b9286aa26dff4803bac4cc8b7fbdc06d69daeadedb33e42dcc82","revision":"568737f5e9dfbf7e8719b6b1d52944d7942d5e10","model_sha256":"595ace4250075c227624ca510bd6489e46d00f109234869191411c4655963990","threads":2,"session_load_ms":null}
+{"type":"encoding_verified","question_counts":{"choice":64}}
