@@ -458,7 +458,50 @@ async fn semantic_firefox_form_over_stdio() -> Result<()> {
         "rejected_before_dispatch"
     );
     let click = |node: &Value| json!({"session_id":session,"target_ref":node["ref"]});
-    let reply = adapter.tool("click_accessible", click(remove)).await?;
+    // Resolve a duplicate name in two public MCP calls. No extra inspection
+    // or screenshot separates the rejected request from the chosen click.
+    let ambiguous = adapter
+        .tool_reply(
+            "click_accessible",
+            json!({
+                "session_id": session, "control": {"name": "Entfernen", "role": "button"}
+            }),
+        )
+        .await?;
+    let fields = &ambiguous["structuredContent"];
+    assert_eq!(ambiguous["isError"], true, "{ambiguous}");
+    assert_eq!(fields["status"], "ambiguous");
+    assert_eq!(fields["input_dispatch"], "not_dispatched");
+    assert_eq!(fields["pointer_motion"], "not_dispatched");
+    let candidates = fields["candidates"]
+        .as_array()
+        .context("missing verified choices")?;
+    assert_eq!(candidates.len(), 2);
+    let mut work_choice = None;
+    for group in ["Arbeit", "Privat"] {
+        let candidate = candidates
+            .iter()
+            .find(|candidate| {
+                candidate["groups"]
+                    .as_array()
+                    .is_some_and(|groups| groups.iter().any(|name| name == group))
+            })
+            .with_context(|| format!("missing {group} choice: {fields}"))?;
+        assert_eq!(candidate["name"], "Entfernen");
+        assert_eq!(candidate["role"], "button");
+        assert_eq!(candidate["enabled"], true);
+        assert!(
+            candidate["ref"]
+                .as_str()
+                .is_some_and(crate::input::valid_reference)
+        );
+        if group == "Arbeit" {
+            work_choice = Some(candidate);
+        }
+    }
+    let reply = adapter
+        .tool("click_accessible", click(work_choice.unwrap()))
+        .await?;
     assert_eq!(reply["structuredContent"]["input_dispatch"], "dispatched");
     let checkbox = find("Nachrichten erhalten")?;
     assert_eq!(checkbox["checked"], false);

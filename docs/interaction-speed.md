@@ -1,0 +1,39 @@
+# Shortening supervised desktop tasks
+
+Measure elapsed time from the instruction to the correct observable result. A file operation passes when the intended file has the expected contents and its sibling is intact. A form passes when the right values are submitted exactly once. Count client calls, images, rejected requests and time in MCP separately.
+
+In the recorded Firefox form, Nemo file operation and Firefox-to-Xed copy, the tuned high-effort client took 146.3 seconds across 37 public calls. Only 21.1 seconds were inside MCP. The remaining 125.2 seconds include client decisions and network time. The baseline already includes batching and combined pointer movement and clicking. These single runs inform prioritization. They cannot establish a speedup for subsequent changes. [Qualification record](accessible-window-qualification.md#desktop-sequences-and-observation-choice)
+
+## First increment
+
+| Situation | What the next client turn receives | How to qualify it |
+|---|---|---|
+| Two visible controls have the same exact label | A standalone named click can return a bounded set of current, scoped candidates with their group paths. The client can select a reference if the task distinguishes the groups. | With two Remove buttons in Work and Personal, zero clicks on the first request and exactly one on the intended reference. A changed window or incomplete match set must yield no choices. |
+| A visual target moves before activation | A stopped sequence can deliver the pointer-only image the panel just captured. The client decides whether to retry from the image. | Move the target between observation and execution. Check correct visible position, one intended activation after explicit retry, no redundant capture, and no image or usable reference on replay. |
+| The next action is a key after a verified window transition | A successful sequence can return current, single-use keyboard evidence for the next call. Selecting a specific field still requires field evidence. | Use the returned token once. Requesting a later observation, losing focus, or replaying the old request must not grant input from the old token. |
+| An application is cold-starting | Select a longer final window-wait budget for this launch. Return immediately when the intended window gains verified focus. | Both recorded Nemo launches exceeded eight seconds. Cover immediate, delayed and never-appearing windows with deterministic clocks. Qualify separately on cold and warm real launches. |
+
+### What changed in a controlled replay
+
+Two identical scripted clients exercised the public MCP router on the baseline and candidate. A simulated panel supplied its replies. These counts describe the interaction protocol, not elapsed time on a real desktop.
+
+| Decision path | Public calls, before → after | Separate panel screenshot requests, before → after | Verified outcome |
+|---|---:|---:|---|
+| Target moves, client reads the new image and retries once | 4 → 3 | 2 → 1 | One pre-activation refusal and exactly one correct activation on either build |
+| Confirm a window, decide independently to press Enter, get a key receipt | 3 → 2 | 1 → 0 | One focus check and exactly one confirmed key on either build |
+
+The second baseline client requested new pixels because the successful wait omitted keyboard evidence. A baseline client that used another window-guarded key batch could already finish in two calls by paying for another focus check. A missing or malformed recovery image still requires fresh evidence.
+
+## Next product experiments
+
+| Priority and user task | Smallest experiment and alternative | Decision gate |
+|---|---|---|
+| 1. Select an exact, visible passage for copying | Four recorded Firefox selection trials needed 10–13 calls and 5–7 screenshots. Prototype selecting a displayed Firefox paragraph from a grounded text-range reference when the user has left the method open. The first experiment should exclude editable or password fields and text outside the visible window. Today the client locates start and end pixels, drags and verifies the selection. Compare with the existing drag route on wrapped text, repeated paragraphs and changed focus. Keep ordinary Copy and Paste under client control. | Require exact selection and destination text, an untouched clipboard before Copy, zero hidden or wrong selection, and fewer client decisions on the article-to-editor task. Withhold the shortcut when the provider cannot establish visible range ownership. |
+| 2. Resolve a missed menu command in the same reply | On a verified open menu, return bounded visible items with their real labels and references following an exact-name miss. The recorded Nemo task guessed two punctuation variants before switching to pixels. Compare with one screenshot or an existing Linux X11 inspection filtered by the menu_item role. | Pick the intended item on the next decision, including localized labels, or decline when neither path identifies it. A fuzzy match must never activate a command. Measure how often popup ownership can be established. |
+| 3. Read a small known area, such as a status indicator | Prototype a read-only image of a freshly verified region for clients that can already read pixels. Compare against a whole screenshot and a scoped accessibility query. Use a whole-window observation if the window moves or the question depends on surrounding context. | For each condition, measure correct status, false confirmations, payload bytes and client wall time. Changing a sibling badge or overlay must not be taken as success. The image must confer no input authority. |
+| 4. Return directly to an already identified app window | In the article-to-Notes and calculator-to-Notes tasks, compare activating an already identified window on the shared display with rediscovering a taskbar group or cycling through windows. Existing single-window taskbar references already cover the easy case. Test two windows from the same app, including a minimized destination. | Pursue only if clients spend extra turns on the switch. Require confirmation of the exact destination before any key, and refuse a closed, ambiguous or moved-to-another-display destination. Respect the user's chosen input method. |
+| 5. Wait for a same-window result after keyboard input | Collect traces of a slow filter or search. If clients repeatedly inspect for results, compare a bounded wait for one specific observable change with today's immediate or delayed observation. A matching control already present before typing cannot establish that the new search completed. | Prototype only once a repeated observation is documented. Measure calls and p95 input-to-result time against independent app state, including stale, empty and never-completing results. |
+
+**Payload experiment.** On the first annotated positive target from each of 35 distinct screenshot fixtures, an oracle crop containing the target plus 96 native pixels on every side (clipped at the image edge) reduced median encoded PNG size by 89.0%. The same RGB PNG encoder produced 5,566,207 bytes for the full images and 338,218 bytes for the crops in total. Individual reductions ranged from 2.2% to 99.7%. The experiment measured payload size with the location already known. Reading accuracy, finding the region and wall time remain unmeasured. Use a real status-reading task before adding a public tool.
+
+**Release measurement.** Alternate baseline and candidate runs with the same model, effort, panel pace, desktop fixtures and independent app-state checks. Start with five paired runs per task and publish individual results and medians. Collect more samples before interpreting a tail percentile. Count external turns saved separately from native requests saved. Track both normal successful tasks and intentionally ambiguous, moved or slow targets. Preserve takeover and grant checks in every variant.

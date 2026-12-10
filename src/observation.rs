@@ -33,7 +33,7 @@ pub(crate) struct WindowInspection {
     #[schemars(length(min = 1, max = 128))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) session_id: Option<String>,
-    /// Optional case-insensitive substring of the accessible name.
+    /// Optional case-insensitive substring of the accessible name. Some providers also match the role.
     #[schemars(length(min = 1, max = 240))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) query: Option<String>,
