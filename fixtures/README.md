@@ -17,6 +17,10 @@ The Python benchmark needs Pillow and DejaVu fonts. Inference also requires loca
 
 These cases test perception from static images. Screen capture and input still require live tests on each operating system.
 
+## OCR parser fixture
+
+[grayscale16-key.png](ocr/grayscale16-key.png) is a generated two-pixel, 16-bit grayscale PNG with a transparency key of 30,000. It exercises reader rejection across Pillow versions, including versions that can read this format but cannot write it.
+
 ## Named web controls
 
 [named-web-controls.html](named-web-controls.html) exercises accessibility lookup and clicks in Firefox. The test serves the fixture over loopback, starts a fresh browser profile and checks native form and link behavior in a private X11 session. Run it on Linux with the desktop test dependencies and Firefox installed. Set `DESKTOP_MCP_FIREFOX` if the browser executable is outside `PATH`.
