@@ -45,6 +45,7 @@ const X11_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) struct Control {
     connection: Arc<RustConnection>,
+    known_atoms: accessibility::KnownAtoms,
     root: xproto::Window,
     geometry: Geometry,
     layout: layout::Layout,
@@ -133,6 +134,7 @@ impl Control {
             layout,
             grab_slot: Default::default(),
             connection: Arc::new(connection),
+            known_atoms: Default::default(),
             root,
             geometry,
             closed,

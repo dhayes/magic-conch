@@ -43,18 +43,20 @@ impl Frame {
             required,
             swap_red_blue,
         } = layout;
-        let mut rgb = Vec::with_capacity(pixel_count * 3);
+        let mut rgb = Vec::with_capacity(pixel_count);
         for row in bytes[..required].chunks(stride) {
-            for &[first, green, third, _] in row[..row_bytes].as_chunks::<4>().0 {
-                let [r, g, b] = if swap_red_blue {
-                    [third, green, first]
-                } else {
-                    [first, green, third]
-                };
-                rgb.extend_from_slice(&[r, g, b]);
+            let pixels = row[..row_bytes].as_chunks::<4>().0;
+            if swap_red_blue {
+                rgb.extend(pixels.iter().map(|&[b, g, r, _]| [r, g, b]));
+            } else {
+                rgb.extend(pixels.iter().map(|&[r, g, b, _]| [r, g, b]));
             }
         }
-        Ok(Self { width, height, rgb })
+        Ok(Self {
+            width,
+            height,
+            rgb: rgb.into_flattened(),
+        })
     }
 
     pub(super) fn size(&self) -> (u32, u32) {

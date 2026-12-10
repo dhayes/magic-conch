@@ -23,9 +23,26 @@ class CaptureTest(unittest.TestCase):
             {"geometry": self.secondary, "model": "Panel", "output": 32},
         ]
 
+    def test_lossless_speed_setting_keeps_large_frame_compression_unchanged(self):
+        for width, height, channels, options in [
+            (1920, 1080, 4, (["compression"], ["3"])),
+            (2560, 1440, 3, (["compression"], ["3"])),
+            (2560, 1440, 4, ([], [])),
+            (3840, 2160, 3, ([], [])),
+        ]:
+            with self.subTest(width=width, height=height, channels=channels):
+                image = SimpleNamespace(
+                    get_width=lambda: width, get_height=lambda: height,
+                    get_n_channels=lambda: channels, save_to_bufferv=lambda *args: args,
+                )
+                self.assertEqual(self.helper["encode_capture"](image), ("png", *options))
+
     def call(self, arguments, layouts, requests=b"", frames=(b"png",)):
         main = self.helper["main"]
-        image = SimpleNamespace(save_to_bufferv=lambda *_: (True, next(png)))
+        image = SimpleNamespace(
+            get_width=lambda: 800, get_height=lambda: 600, get_n_channels=lambda: 3,
+            save_to_bufferv=lambda *_: (True, next(png)),
+        )
         png = iter(frames)
         stdin = io.TextIOWrapper(io.BytesIO(requests))
         stdout = io.TextIOWrapper(io.BytesIO())

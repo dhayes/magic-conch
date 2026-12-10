@@ -585,10 +585,11 @@ fn cancelled_pointer_comparison_keeps_its_slot_and_blocks_repeat_capture() {
             png: Arc::from(png),
             focus: None,
         };
-        let pointer = PointerContext {
+        let pointer = crate::input::PointerContext {
             start: ((20, 20), None),
             end: None,
         };
+        let baseline = Arc::new(stability::PointerBaseline::new(target, pointer));
         let (started, entered) = tokio::sync::oneshot::channel();
         let (release, gate) = std::sync::mpsc::channel();
         let blocker = tokio::task::spawn_blocking(move || {
@@ -597,8 +598,7 @@ fn cancelled_pointer_comparison_keeps_its_slot_and_blocks_repeat_capture() {
         });
         entered.await.unwrap();
         let capture = || std::future::ready(frame());
-        let mut first =
-            Box::pin(controller.changed_pointer_frame(&target, pointer, &capture, 0, 0));
+        let mut first = Box::pin(controller.changed_pointer_frame(&baseline, &capture, 0, 0));
         tokio::select! {
             biased;
             _ = &mut first => panic!("comparison must queue behind the blocking job"),
@@ -607,8 +607,7 @@ fn cancelled_pointer_comparison_keeps_its_slot_and_blocks_repeat_capture() {
         drop(first);
         let busy = controller
             .changed_pointer_frame(
-                &target,
-                pointer,
+                &baseline,
                 &|| async {
                     panic!("repeat comparison must not capture while the first worker is alive")
                 },
@@ -631,7 +630,7 @@ fn cancelled_pointer_comparison_keeps_its_slot_and_blocks_repeat_capture() {
         drop(available);
         assert!(
             controller
-                .changed_pointer_frame(&target, pointer, &capture, 0, 0)
+                .changed_pointer_frame(&baseline, &capture, 0, 0)
                 .await
                 .unwrap()
                 .is_none()

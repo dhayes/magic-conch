@@ -1,5 +1,5 @@
 //! Compare native screenshot pixels between captures.
-use std::io::Cursor;
+use std::{io::Cursor, sync::OnceLock};
 
 use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -7,7 +7,10 @@ use image::{DynamicImage, GenericImageView, ImageFormat, RgbImage, RgbaImage};
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::json;
 
-use crate::{input::PointerContext, verification::Region as Rect};
+use crate::{
+    input::{FrameTarget, PointerContext},
+    verification::Region as Rect,
+};
 
 fn decode(png: &[u8], size: (u32, u32)) -> Result<DynamicImage> {
     let frame = image::load_from_memory_with_format(png, ImageFormat::Png)
@@ -160,25 +163,59 @@ pub(super) enum TargetComparison {
     PossibleBlinkingCaret,
 }
 
-pub(super) fn compare_targets(
-    before: &[u8],
-    after: &[u8],
-    size: (u32, u32),
+// A single pointer action may compare its original frame before movement,
+// again before activation, or on a blinking-caret retry. Keep the decoded
+// original only for the lifetime of that action.
+pub(super) struct PointerBaseline {
+    frame: FrameTarget,
     targets: PointerContext,
+    decoded: OnceLock<DynamicImage>,
+}
+
+impl PointerBaseline {
+    pub(super) fn new(frame: FrameTarget, targets: PointerContext) -> Self {
+        Self {
+            frame,
+            targets,
+            decoded: OnceLock::new(),
+        }
+    }
+
+    pub(super) fn frame(&self) -> &FrameTarget {
+        &self.frame
+    }
+
+    pub(super) fn targets(&self) -> PointerContext {
+        self.targets
+    }
+}
+
+pub(super) fn compare_targets(
+    baseline: &PointerBaseline,
+    after: &[u8],
 ) -> Result<TargetComparison> {
+    let size = baseline.frame.pixels;
+    let targets = baseline.targets;
     let start = verification_rect(size, targets.start.0, targets.start.1)?;
     let end = targets
         .end
         .map(|(point, region)| verification_rect(size, point, region))
         .transpose()?;
-    let original = decode(before, size)?;
+    let before = baseline.frame.png.as_ref();
+    let original = match baseline.decoded.get() {
+        Some(original) => original,
+        None => {
+            let decoded = decode(before, size)?;
+            baseline.decoded.get_or_init(|| decoded)
+        }
+    };
     if before == after {
         return Ok(TargetComparison::Match);
     }
     let fresh = decode(after, size)?;
     let mut differences = None;
     for rect in std::iter::once(start).chain(end) {
-        let old = crop(&original, rect);
+        let old = crop(original, rect);
         let new = crop(&fresh, rect);
         if old == new {
             continue;
@@ -494,6 +531,54 @@ mod tests {
         assert!(broad_context_changed(&before, &after));
         imageops::replace(&mut after, &RgbImage::new(4, 64), 192, 0);
         assert!(!broad_context_changed(&before, &after));
+    }
+
+    #[test]
+    fn pointer_baseline_validates_identical_data_and_every_new_capture() {
+        let size = (8, 4);
+        let source = RgbImage::from_pixel(size.0, size.1, Rgb([10, 20, 30]));
+        let png = encode(&source);
+        let baseline = |source: &[u8], pixels| {
+            PointerBaseline::new(
+                FrameTarget {
+                    id: "observed".into(),
+                    pixels,
+                    logical: None,
+                    observed_at: std::time::Instant::now(),
+                    png: source.into(),
+                    focus: None,
+                },
+                PointerContext {
+                    start: ((2, 1), None),
+                    end: None,
+                },
+            )
+        };
+        let truncated = &png[..png.len() / 2];
+        assert!(compare_targets(&baseline(truncated, size), truncated).is_err());
+        assert!(compare_targets(&baseline(&png, (9, 4)), &png).is_err());
+        let target = baseline(&png, size);
+        assert_eq!(
+            compare_targets(&target, &png).unwrap(),
+            TargetComparison::Match
+        );
+        assert!(compare_targets(&target, truncated).is_err());
+        assert!(compare_targets(&target, &encode(&RgbImage::new(9, 4))).is_err());
+        let mut rgba = Cursor::new(Vec::new());
+        DynamicImage::ImageRgb8(source.clone())
+            .to_rgba8()
+            .write_to(&mut rgba, ImageFormat::Png)
+            .unwrap();
+        assert_eq!(
+            compare_targets(&target, rgba.get_ref()).unwrap(),
+            TargetComparison::Match
+        );
+        let mut changed = source;
+        changed.put_pixel(2, 1, Rgb([50, 20, 30]));
+        assert_eq!(
+            compare_targets(&target, &encode(&changed)).unwrap(),
+            TargetComparison::Changed
+        );
     }
 
     #[test]

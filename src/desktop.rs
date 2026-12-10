@@ -34,10 +34,7 @@ use tokio::{
 };
 
 use crate::{
-    input::{
-        AccessibleClickTarget, Action, FrameTarget, InputPace, InputPlan, PointerContext,
-        ReferenceUse,
-    },
+    input::{AccessibleClickTarget, Action, FrameTarget, InputPace, InputPlan, ReferenceUse},
     observation::{AccessibleControl, ControlQuery, ControlState, ImageResultQuery},
     verification::click::{InputDispatch, Verification},
     wayland::{CaptureInfo, FrameGeometry, Sharing},
@@ -2249,17 +2246,20 @@ impl Controller {
                     result = check_click_result_absent(lookup(query.clone()), expected_window) => result?,
                 })
             } else { None };
-            if let (Some(frame), Some(target)) = (&frame, pointer) {
+            let pointer_baseline = frame.as_ref().zip(pointer).map(|(frame, targets)| {
+                Arc::new(stability::PointerBaseline::new(frame.clone(), targets))
+            });
+            if let Some(baseline) = &pointer_baseline {
                 let changed = tokio::select! {
                     biased;
                     _ = &mut stop => bail!("Control session ended or client disconnected"),
-                    comparison = self.changed_pointer_frame(frame, target, &capture, expected_generation, revision) => comparison?,
+                    comparison = self.changed_pointer_frame(baseline, &capture, expected_generation, revision) => comparison?,
                 };
                 if let Some(recovery) = changed {
                     self.state.lock().unwrap().last_screenshot = None;
                     bail!(PointerTargetChanged { recovery, after_motion: false });
                 }
-                frame.ensure_recent()?;
+                baseline.frame().ensure_recent()?;
             }
             let pointer_dimensions = match (&frame, pointer, &accessible_target) {
                 (_, _, Some(target)) => {
@@ -2312,6 +2312,7 @@ impl Controller {
                         let first_activation = activation && !std::mem::replace(&mut activation_checked, true);
                         let sink = &sink;
                         let frame = frame.as_ref();
+                        let pointer_baseline = pointer_baseline.as_ref();
                         let capture = &capture;
                         let lookup = &lookup;
                         let expected = &expected;
@@ -2360,8 +2361,9 @@ impl Controller {
                                     ));
                                 }
                             } else {
-                                let frame = frame.context("Missing pointer frame")?;
-                                let target = pointer.context("Missing pointer target")?;
+                                let baseline = pointer_baseline.context("Missing pointer frame")?;
+                                let frame = baseline.frame();
+                                let target = baseline.targets();
                                 frame.ensure_recent()?;
                                 if let Some((query, _)) = expected {
                                     // When verification was requested, hover must not count as a click outcome.
@@ -2370,7 +2372,7 @@ impl Controller {
                                 if recheck_pixels_at_activation {
                                     // Hover can alter styling or replace the target. Pixels cannot
                                     // establish which occurred, so require a fresh observation.
-                                    if let Some(recovery) = self.changed_pointer_frame(frame, target, capture, expected_generation, revision).await? {
+                                    if let Some(recovery) = self.changed_pointer_frame(baseline, capture, expected_generation, revision).await? {
                                         self.state.lock().unwrap().last_screenshot = None;
                                         bail!(PointerTargetChanged { recovery, after_motion: true });
                                     }
@@ -2627,13 +2629,13 @@ impl Controller {
 
     async fn changed_pointer_frame<F: Future<Output = Result<(CaptureInfo, Vec<u8>)>>>(
         &self,
-        frame: &FrameTarget,
-        targets: PointerContext,
+        baseline: &Arc<stability::PointerBaseline>,
         capture: &impl Fn() -> F,
         generation: u64,
         control_revision: u64,
     ) -> Result<Option<PointerRecovery>> {
         let _trace = diagnostics::Span::begin("compare target pixels");
+        let frame = baseline.frame();
         let input_revision = self.state.lock().unwrap().input_revision;
         let mut retries = 0;
         loop {
@@ -2651,12 +2653,10 @@ impl Controller {
                 );
                 bail!("Monitor dimensions changed. Start a fresh control session.");
             }
-            let original = frame.png.clone();
-            let size = frame.pixels;
+            let baseline = baseline.clone();
             let (change, png) = tokio::task::spawn_blocking(move || {
                 let _comparison = comparison;
-                stability::compare_targets(&original, &png, size, targets)
-                    .map(|result| (result, png))
+                stability::compare_targets(&baseline, &png).map(|result| (result, png))
             })
             .await??;
             match change {

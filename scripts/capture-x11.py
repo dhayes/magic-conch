@@ -110,6 +110,16 @@ def verify_layout(layout, expected_layout, geometry):
     verify_geometry(layout, geometry)
 
 
+def encode_capture(image):
+    # Leave room for PNG chunks and DEFLATE overhead below the MCP image limit.
+    # Larger frames keep the original compression so an eligible capture cannot
+    # become too large to deliver just because the speed setting changed.
+    row_bytes = image.get_width() * image.get_n_channels() + 1
+    if row_bytes * image.get_height() <= 11 * 1024 * 1024:
+        return image.save_to_bufferv("png", ["compression"], ["3"])
+    return image.save_to_bufferv("png", [], [])
+
+
 def capture_png(gdk, display, geometry, layout, expected_layout):
     verify_layout(layout, expected_layout, geometry)
     trace = os.environ.get("LINUX_DESKTOP_MCP_TRACE") == "1"
@@ -122,7 +132,7 @@ def capture_png(gdk, display, geometry, layout, expected_layout):
             print("desktop-mcp trace end X11 pixel readback", file=sys.stderr, flush=True)
     if monitor_layout(display) != layout:
         raise RuntimeError("The X11 display layout changed during capture.")
-    success, png = image.save_to_bufferv("png", [], [])
+    success, png = encode_capture(image)
     if not success:
         raise RuntimeError("Could not encode the captured image.")
     return png
