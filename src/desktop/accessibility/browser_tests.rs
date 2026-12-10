@@ -742,8 +742,11 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
     wait_for_browser(async || Ok(tab_count().await? == initial_tabs + 1))
         .await
         .context("Firefox did not open a tab")?;
-    let reply = describe(ADDRESS_BAR, Some("combo_box")).await?;
-    assert_eq!(reply["status"], "matched", "{reply}");
+    wait_for_browser(async || {
+        Ok(describe(ADDRESS_BAR, Some("combo_box")).await?["status"] == "matched")
+    })
+    .await
+    .context("Firefox did not expose a stable address bar after opening the tab")?;
     let reply = click(session_id, ADDRESS_BAR, Some("combo_box"), None).await?;
     assert_eq!(reply["status"], "sent", "{reply}");
 
