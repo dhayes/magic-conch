@@ -35,6 +35,14 @@ class RecoveryTimingTests(unittest.TestCase):
         self.assertEqual(recovery_timing([], []),
                          {"call_seconds": 0, "between_calls_seconds": 0, "handoff_wait_seconds": 0})
 
+    def test_trace_must_fit_and_match_each_wait_call(self):
+        rows = [call("wait_for_control", 100, 200), call("wait_for_control", 110, 150)]
+        wait = stage(2, "local control handoff wait", 120, 180)
+        outside = stage(3, "local control handoff wait", 90, 130)
+        same_call = stage(3, "control already available", 160, 160)
+        self.assertIsNone(recovery_timing(rows, [wait, outside])["handoff_wait_seconds"])
+        self.assertIsNone(recovery_timing(rows, [wait, same_call])["handoff_wait_seconds"])
+
 
 if __name__ == "__main__":
     unittest.main()

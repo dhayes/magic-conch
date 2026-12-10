@@ -28,20 +28,35 @@ def recovery_timing(rows, stages):
     waits = [(row["start_ns"] // 1000, row["end_ns"] // 1000)
              for row in rows if row["tool"] == "wait_for_control"]
     handoffs = []
-    observed = set()
+    requests = collections.defaultdict(list)
     for stage in stages:
         if stage["label"] not in ("local control handoff wait", "control already available"):
             continue
         end = stage["end_us"]
         start = end - stage["duration_us"]
-        if any(begin <= end <= finish for begin, finish in waits):
-            observed.add(stage["request"])
-            if stage["label"] == "local control handoff wait":
-                handoffs.append((start, end))
+        requests[stage["request"]].append((start, end, stage["label"]))
+
+    observed = []
+    for spans in requests.values():
+        start = min(start for start, _, _ in spans)
+        end = max(end for _, end, _ in spans)
+        if any(begin <= start and end <= finish for begin, finish in waits):
+            observed.append((start, end))
+            handoffs.extend((a, b) for a, b, label in spans if label == "local control handoff wait")
+
+    complete = len(observed) == len(waits)
+    # Match each traced request to a distinct call, even when calls overlap.
+    # The latest eligible start leaves the most options for earlier replies.
+    for start, end in sorted(observed, key=lambda span: span[1], reverse=True):
+        match = max((wait for wait in waits if wait[0] <= start and end <= wait[1]), default=None)
+        if match is None:
+            complete = False
+            break
+        waits.remove(match)
     return {
         "call_seconds": round(inside / 1e9, 3),
         "between_calls_seconds": round((span - inside) / 1e9, 3),
-        "handoff_wait_seconds": round(union(handoffs) / 1e6, 3) if len(observed) == len(waits) else None,
+        "handoff_wait_seconds": round(union(handoffs) / 1e6, 3) if complete else None,
     }
 
 
