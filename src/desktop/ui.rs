@@ -168,6 +168,9 @@ fn panel(
     switcher.set_halign(gtk::Align::Start);
     column.append(&switcher);
     column.append(&pages);
+    let preference_warning = label("");
+    preference_warning.set_visible(false);
+    column.append(&preference_warning);
     let sharing = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let local = gtk::Box::new(gtk::Orientation::Vertical, 10);
     let about = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -270,6 +273,13 @@ fn panel(
         "Keyboard input goes to the focused window, including windows on other displays. Clicking elsewhere can change that focus."
     });
     sharing.append(&pace_options);
+    let navigation = check_button("Emulate human navigation");
+    navigation.set_active(true);
+    navigation.set_sensitive(false);
+    navigation.set_tooltip_text(Some(
+        "Ask the assistant to use the app’s visible controls, menus and keyboard shortcuts.",
+    ));
+    sharing.append(&navigation);
     sharing.append(&start);
     sharing.append(&test);
     let desktop_accessibility =
@@ -415,12 +425,21 @@ fn panel(
                 .await
                 .unwrap_or_else(|error| Err(error.into()))
                 .unwrap_or_else(|error| {
-                    controller.model.lock().unwrap().persistence_error = Some(format!(
-                        "Could not load local description preferences: {error}"
-                    ));
+                    controller.model.lock().unwrap().persistence_error =
+                        Some(format!("Could not load panel preferences: {error}"));
                     Preferences::default()
                 });
-            controller.model.lock().unwrap().last_working = preferences.model;
+            controller.model.lock().unwrap().preferences = preferences;
+            navigation.set_active(preferences.emulate_human_navigation);
+            navigation.set_sensitive(true);
+            let navigation_controller = controller.clone();
+            navigation.connect_toggled(move |button| {
+                navigation_controller
+                    .model
+                    .lock()
+                    .unwrap()
+                    .set_emulate_human_navigation(button.is_active());
+            });
             models.set_selected(preferences.model as u32);
             descriptions.set_active(preferences.enabled);
             descriptions.set_sensitive(true);
@@ -549,9 +568,10 @@ fn panel(
         if model.active.is_some() && !matches!(model.state, ModelState::Ready) {
             vision_text.push_str(" Previous model remains available.");
         }
-        if let Some(error) = &model.persistence_error {
-            vision_text.push('\n');
-            vision_text.push_str(error);
+        let warning = model.persistence_error.as_deref().unwrap_or_default();
+        if preference_warning.text() != warning {
+            preference_warning.set_text(warning);
+            preference_warning.set_visible(!warning.is_empty());
         }
         if vision.text() != vision_text {
             vision.set_text(&vision_text);

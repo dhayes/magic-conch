@@ -609,7 +609,8 @@ pub(super) mod tests {
             let (client, mut panel) = UnixStream::pair()?;
             let serve = async {
                 let request = receive_message(&mut panel).await?;
-                controller.respond(request, &mut panel).await
+                // Keep the full request router out of the round-trip future's stack frame.
+                Box::pin(controller.respond(request, &mut panel)).await
             };
             let mut submitted = false;
             let call = exchange(request, std::future::ready(Ok(client)), &mut submitted);
@@ -625,6 +626,33 @@ pub(super) mod tests {
             "isolated display",
         );
         controller.activity(grant.generation, "idle");
+        let status = round_trip(&controller, Request::Status)
+            .await?
+            .structured_content
+            .unwrap();
+        assert_eq!(status["emulate_human_navigation"], true);
+        assert!(
+            status["navigation_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("visible controls")
+        );
+        controller
+            .model
+            .lock()
+            .unwrap()
+            .set_emulate_human_navigation(false);
+        let updated = round_trip(&controller, Request::Status)
+            .await?
+            .structured_content
+            .unwrap();
+        assert_eq!(updated["emulate_human_navigation"], false);
+        assert_ne!(
+            updated["navigation_guidance"],
+            status["navigation_guidance"]
+        );
+        assert_eq!(updated["control_revision"], status["control_revision"]);
+        assert_eq!(updated["session_id"], status["session_id"]);
         let screenshot = round_trip(&controller, Request::Screenshot).await?;
         assert_ne!(screenshot.is_error, Some(true));
         let metadata: serde_json::Value =
