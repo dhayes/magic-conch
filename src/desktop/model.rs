@@ -46,11 +46,22 @@ impl VisionModel {
     }
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct Preferences {
     pub(super) enabled: bool,
     pub(super) model: VisionModel,
+    pub(super) emulate_human_navigation: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            model: VisionModel::default(),
+            emulate_human_navigation: true,
+        }
+    }
 }
 
 impl Preferences {
@@ -82,15 +93,22 @@ impl Preferences {
 impl ModelSetup {
     // Publish the durable choice in the same critical section as the state change.
     pub(super) fn queue_preferences(&mut self, enabled: bool) {
+        self.preferences.enabled = enabled;
+        self.save_preferences();
+    }
+
+    pub(super) fn set_emulate_human_navigation(&mut self, enabled: bool) {
+        self.preferences.emulate_human_navigation = enabled;
+        self.save_preferences();
+    }
+
+    fn save_preferences(&mut self) {
         self.persistence_error = None;
         if let Some(updates) = &self.preference_updates {
-            updates.send_replace((
-                self.generation,
-                Preferences {
-                    enabled,
-                    model: self.last_working,
-                },
-            ));
+            updates.send_modify(|(revision, preferences)| {
+                *revision += 1;
+                *preferences = self.preferences;
+            });
         }
     }
 }
@@ -108,7 +126,7 @@ impl Controller {
         runtime.spawn(async move {
             // At most one write is in flight and one more choice is pending.
             while pending.changed().await.is_ok() {
-                let (generation, preferences) = *pending.borrow_and_update();
+                let (revision, preferences) = *pending.borrow_and_update();
                 let save = save.clone();
                 let result = tokio::task::spawn_blocking(move || save(preferences))
                     .await
@@ -118,11 +136,11 @@ impl Controller {
                     if setup
                         .preference_updates
                         .as_ref()
-                        .is_some_and(|updates| updates.borrow().0 == generation)
+                        .is_some_and(|updates| updates.borrow().0 == revision)
                     {
-                        setup.persistence_error = result.err().map(|error| {
-                            format!("Could not save local description preferences: {error}")
-                        });
+                        setup.persistence_error = result
+                            .err()
+                            .map(|error| format!("Could not save panel preferences: {error}"));
                     }
                 }
             }
@@ -430,6 +448,19 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn old_preferences_default_to_human_navigation_and_explicit_choice_round_trips() {
+        let mut prefs: Preferences =
+            serde_json::from_str(r#"{"enabled":true,"model":"large"}"#).unwrap();
+        assert!(prefs.emulate_human_navigation);
+        prefs.emulate_human_navigation = false;
+        let stored: Preferences =
+            serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
+        assert!(stored.enabled);
+        assert!(matches!(stored.model, VisionModel::Large));
+        assert!(!stored.emulate_human_navigation);
+    }
 
     #[tokio::test]
     async fn held_preference_write_cannot_block_stop_or_overwrite_a_later_choice() {

@@ -331,6 +331,8 @@ enum Phase {
 }
 
 enum Session {
+    #[cfg(test)]
+    ViewOnlyFixture,
     Wayland(Arc<Sharing>),
     X11(Arc<x11::Sharing>),
 }
@@ -349,6 +351,8 @@ impl Session {
         match self {
             Self::Wayland(sharing) => sharing.control_enabled(),
             Self::X11(sharing) => sharing.control_enabled(),
+            #[cfg(test)]
+            Self::ViewOnlyFixture => false,
         }
     }
 
@@ -356,6 +360,8 @@ impl Session {
         match self {
             Self::Wayland(sharing) => sharing.frame().await,
             Self::X11(sharing) => sharing.frame(purpose).await,
+            #[cfg(test)]
+            Self::ViewOnlyFixture => bail!("Status fixture has no capture source"),
         }
         .context("Could not capture the shared display. Check desktop_status and request a fresh screenshot.")
     }
@@ -373,7 +379,7 @@ struct ModelSetup {
     state: ModelState,
     runtime: Option<Model>,
     active: Option<crate::ollama::Ollama>,
-    last_working: VisionModel,
+    preferences: Preferences,
     preference_updates: Option<watch::Sender<(u64, Preferences)>>,
     persistence_error: Option<String>,
 }
@@ -595,7 +601,7 @@ impl Controller {
                 state: ModelState::Disabled,
                 runtime: None,
                 active: None,
-                last_working: VisionModel::default(),
+                preferences: Preferences::default(),
                 preference_updates: None,
                 persistence_error: None,
             }),
@@ -723,11 +729,12 @@ impl Controller {
         &self,
         observed: Option<(ReadinessObservation, Readiness)>,
     ) -> CallToolResult {
-        let (descriptions_enabled, model_available) = {
+        let (descriptions_enabled, model_available, emulate_human_navigation) = {
             let model = self.model.lock().unwrap();
             (
                 !matches!(model.state, ModelState::Disabled),
                 model.active.is_some(),
+                model.preferences.emulate_human_navigation,
             )
         };
         let state = self.state.lock().unwrap();
@@ -791,6 +798,14 @@ impl Controller {
             "supports_paced_click_verification": supports_accessibility_controls,
         });
         self.add_control_status(&state, &mut data);
+        if live {
+            data["emulate_human_navigation"] = json!(emulate_human_navigation);
+            data["navigation_guidance"] = json!(if emulate_human_navigation {
+                "Use visible controls and ordinary interactions for this task: click, scroll, drag, use menus and keyboard shortcuts. For a browser copy task, select the text and use Copy. Avoid scripting around an ordinary UI task. Use editing or command tools when the user asks for that work. If the needed interaction is unavailable, explain the blocker."
+            } else {
+                "Choose an efficient route that follows the user's instructions and current permissions. Honor any method the user requested."
+            });
+        }
         if control_granted {
             data["input_pace"] = json!(state.input_pace);
         }
@@ -945,6 +960,8 @@ impl Controller {
         }
         state.needs_observation = control;
         let access = match &session {
+            #[cfg(test)]
+            Session::ViewOnlyFixture => "view only",
             _ if !control => "view only",
             Session::Wayland(sharing) if !sharing.keyboard_enabled() => "pointer control",
             Session::Wayland(_) => "pointer control and keyboard on any display",
@@ -1142,6 +1159,8 @@ impl Controller {
             let response = self
                 .run_input_request(action, lease, move |action, lease| async move {
                     match session.as_ref() {
+                        #[cfg(test)]
+                        Session::ViewOnlyFixture => tool_error("Status fixture has no input grant"),
                         Session::Wayland(sharing) => {
                             self.input_action(
                                 action,
@@ -2789,7 +2808,7 @@ impl Controller {
         Self::preload_model(&candidate).await?;
         let mut setup = self.model.lock().unwrap();
         ensure!(setup.generation == generation, "Model settings changed");
-        setup.last_working = model;
+        setup.preferences.model = model;
         setup.queue_preferences(true);
         setup.active = Some(candidate);
         setup.state = ModelState::Ready;
@@ -4126,6 +4145,46 @@ mod tests {
             focus: None,
         });
         (controller, lease.session_id)
+    }
+
+    #[test]
+    fn live_navigation_preference_changes_guidance_and_preserves_the_grant() {
+        let controller = Controller::new();
+        let lease = controller.begin(InputPace::Immediate).unwrap();
+        controller.publish_sharing(lease.generation, Session::ViewOnlyFixture, "test display");
+        let before = controller.status().structured_content.unwrap();
+        assert_eq!(before["status"], "sharing");
+        assert_eq!(before["control_state"], "view_only");
+        assert_eq!(before["emulate_human_navigation"], true);
+        assert!(
+            before["navigation_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("visible controls")
+        );
+
+        controller
+            .model
+            .lock()
+            .unwrap()
+            .set_emulate_human_navigation(false);
+        let after = controller.status().structured_content.unwrap();
+        assert_eq!(after["emulate_human_navigation"], false);
+        assert!(
+            after["navigation_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("efficient route")
+        );
+        for field in [
+            "session_id",
+            "control_enabled",
+            "control_state",
+            "control_revision",
+            "supports_drag",
+        ] {
+            assert_eq!(before[field], after[field], "{field}");
+        }
     }
 
     #[test]
