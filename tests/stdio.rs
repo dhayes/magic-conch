@@ -96,6 +96,82 @@ async fn fixture_mode_returns_the_bundled_png_over_stdio() {
 
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 #[tokio::test]
+async fn replacing_the_adapter_requires_reconnect_to_clear_guidance() {
+    use std::{fs, path::Path};
+
+    async fn catalog_and_status(
+        id: u32,
+        input: &mut ChildStdin,
+        output: &mut Lines<BufReader<ChildStdout>>,
+    ) -> Value {
+        let catalog = request(input, output, id, "tools/list", json!({})).await;
+        let mut names: Vec<_> = catalog["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        for route in ["drag", "press_shortcut", "right_click"] {
+            assert!(names.contains(&route), "missing route {route}");
+        }
+        let status = call(input, output, id + 1, "desktop_status").await;
+        let fields = &status["structuredContent"];
+        assert_eq!(fields["adapter_tools"], json!(names));
+        fields.clone()
+    }
+
+    struct InstallDir(std::path::PathBuf);
+    impl Drop for InstallDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let binary = Path::new(env!("CARGO_BIN_EXE_linux-desktop-mcp"));
+    // Stage both files on the executable's filesystem, as in a package upgrade.
+    let directory = binary.with_file_name(format!("adapter-update-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&directory).unwrap();
+    let install = InstallDir(directory);
+    let executable = install.0.join("linux-desktop-mcp");
+    let replacement = install.0.join("replacement");
+    fs::copy(binary, &executable).unwrap();
+    fs::hard_link(binary, &replacement).unwrap();
+
+    timeout(Duration::from_secs(10), async {
+        let args = ["--desktop-mcp"];
+        let settings = [("XDG_RUNTIME_DIR", "")];
+        let (mut original, mut input, mut output) =
+            start_command(Command::new(&executable), &args, &settings).await;
+        let initial = catalog_and_status(2, &mut input, &mut output).await;
+        assert!(initial.get("adapter_guidance").is_none());
+
+        fs::rename(replacement, &executable).unwrap();
+        let stale = catalog_and_status(4, &mut input, &mut output).await;
+        assert_eq!(initial["adapter_tools"], stale["adapter_tools"]);
+        assert!(
+            stale["adapter_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("Reconnect")
+        );
+
+        drop(input);
+        assert!(original.wait().await.unwrap().success());
+        let (mut fresh, mut input, mut output) =
+            start_command(Command::new(&executable), &args, &settings).await;
+        let refreshed = catalog_and_status(2, &mut input, &mut output).await;
+        assert_eq!(initial["adapter_tools"], refreshed["adapter_tools"]);
+        assert!(refreshed.get("adapter_guidance").is_none());
+        drop(input);
+        assert!(fresh.wait().await.unwrap().success());
+    })
+    .await
+    .expect("timed out checking adapter replacement and reconnection");
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[tokio::test]
 async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory() {
     timeout(Duration::from_secs(10), async {
         let (mut server, mut input, mut output) =
