@@ -421,6 +421,27 @@ async fn semantic_firefox_form_over_stdio() -> Result<()> {
         }
     }
     let work = &find("Arbeit")?["ref"];
+    let advice = adapter.tool_reply("suggest_window_control", json!({
+        "session_id": session, "within_ref": work, "role": "button", "task": "Use Entfernen in the Work row.",
+        "visible_label": "Entfernen"
+    })).await?;
+    ensure!(advice["isError"] != true, "{advice}");
+    let advice = &advice["structuredContent"];
+    assert_eq!(advice["scope"]["name"], "Arbeit", "{advice}");
+    assert_eq!(advice["eligible_for_input"], false);
+    let candidates = advice["candidates"]
+        .as_array()
+        .context("missing scoped candidates")?;
+    assert_eq!(candidates.len(), 1, "{advice}");
+    assert_eq!(candidates[0]["name"], "Entfernen");
+    assert_eq!(
+        advice["label_evidence"]["matches"][0]["source"],
+        "accessibility"
+    );
+    assert_eq!(advice["label_evidence"]["ocr_attempted"], false);
+    assert!(candidates[0].get("ref").is_none());
+    assert!(advice.get("keyboard_frame_id").is_none());
+    assert_eq!(advice["model_status"], "preview_not_requested");
     let remove = rows
         .iter()
         .find(|n| n["name"] == "Entfernen" && n.get("parent") == Some(work))

@@ -11,6 +11,7 @@ mod model;
 #[cfg(test)]
 mod observation_tests;
 pub(crate) mod overview;
+pub(crate) mod perception;
 mod semantic;
 mod stability;
 mod ui;
@@ -789,6 +790,9 @@ impl Controller {
             "supports_workflow_v1": supports_accessibility_controls && control_granted,
             "supports_document_inspection": supports_accessibility_controls,
             "supports_status_match": supports_accessibility_controls,
+            "supports_screen_text_location": live && perception::screen_text_available(),
+            "supports_control_suggestions": supports_accessibility_controls,
+            "laya_configured": supports_accessibility_controls && perception::laya_available(),
             "supports_key_holds": matches!(&state.phase, Phase::Live(session)
                 if matches!(session.as_ref(), Session::X11(sharing) if sharing.control_enabled())),
             "supports_verified_model": true,
@@ -1369,6 +1373,50 @@ impl Controller {
                         let _ = revision.changed().await;
                     },
                 )
+                .await
+                .map(|_| ());
+        }
+        if let Request::LocateScreenText(request) = request {
+            if request.session_id != lease.session_id {
+                return bridge::write(
+                    socket,
+                    &tool_error("The text request belongs to a different sharing session."),
+                )
+                .await;
+            }
+            let revision = self.state.lock().unwrap().input_revision;
+            let mut control = self.control_revision.subscribe();
+            return lease
+                .deliver_observation_until(
+                    socket,
+                    async {
+                        let response = self.locate_live_text(&session, request).await?;
+                        ensure!(
+                            self.state.lock().unwrap().input_revision == revision,
+                            "Input changed during text recognition. Search a fresh observation."
+                        );
+                        Ok(response)
+                    },
+                    async {
+                        let _ = control.changed().await;
+                    },
+                )
+                .await
+                .map(|_| ());
+        }
+        if let Request::SuggestWindowControl(request) = request {
+            if request.session_id != lease.session_id {
+                return bridge::write(
+                    socket,
+                    &tool_error("The group belongs to a different sharing session."),
+                )
+                .await;
+            }
+            let mut control = self.control_revision.subscribe();
+            return lease
+                .deliver_observation_until(socket, self.suggest_control(&session, request), async {
+                    let _ = control.changed().await;
+                })
                 .await
                 .map(|_| ());
         }

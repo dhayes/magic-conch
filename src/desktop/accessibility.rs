@@ -1654,7 +1654,9 @@ mod tests {
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkX11", "3.0")
+gi.require_version("Atk", "1.0")
 from gi.repository import Atk, GdkX11, GLib, Gtk
+import os
 import sys
 
 window = Gtk.Window(title="Accessibility fixture")
@@ -1681,6 +1683,17 @@ for title in ("Work", "Personal"):
     row.pack_start(Gtk.Button(label="Remove"), True, True, 0)
     layout.pack_start(row, True, True, 0)
     rows.append(row)
+if os.environ.get("MAGIC_CONCH_TEST_SCOPED_OCR"):
+    row = Gtk.Box()
+    row.get_accessible().set_role(Atk.Role.PANEL)
+    row.get_accessible().set_name("Visual controls")
+    visual = Gtk.Button()
+    label = Gtk.Label()
+    label.set_markup('<span size="large" weight="bold">REVIEW</span>')
+    visual.add(label)
+    visual.get_accessible().set_name("")
+    row.pack_start(visual, True, True, 0)
+    layout.pack_start(row, True, True, 0)
 checkbox = Gtk.CheckButton(label="Share updates")
 layout.pack_start(checkbox, True, True, 0)
 email = Gtk.Entry()
@@ -1790,7 +1803,7 @@ Gtk.main()
             .check()
             .await?;
 
-        let sharing = crate::x11::Sharing::open_virtual(monitor, false).await?;
+        let sharing = std::sync::Arc::new(crate::x11::Sharing::open_virtual(monitor, false).await?);
         let scope = sharing.accessibility_scope().await?;
         assert_eq!(scope.xid, xid);
         assert_eq!(
@@ -1830,6 +1843,76 @@ Gtk.main()
             serde_json::to_string(&overview.nodes.iter().map(|n| &n.fields).collect::<Vec<_>>())?;
         assert!(!exported.contains("must-remain-private") && !exported.contains("Hidden"));
         assert!(!exported.contains("Saved"));
+        if std::env::var_os("MAGIC_CONCH_TEST_SCOPED_OCR").is_some() {
+            use crate::{
+                desktop::{Controller, Session, perception},
+                input::InputPace,
+                observation::WindowInspection,
+            };
+            use serde_json::json;
+
+            let controller = Controller::new();
+            let lease = controller
+                .begin(InputPace::Immediate)
+                .context("start the fixture grant")?;
+            let session = Session::X11(sharing.clone());
+            controller.publish_sharing(lease.generation, Session::X11(sharing.clone()), "fixture");
+            let inspected = controller
+                .inspect_window(
+                    &session,
+                    &lease.session_id,
+                    WindowInspection {
+                        session_id: None,
+                        query: None,
+                        within_ref: None,
+                        match_status: false,
+                        document_only: false,
+                    },
+                    None,
+                )
+                .await;
+            let nodes = inspected
+                .structured_content
+                .as_ref()
+                .and_then(|v| v["nodes"].as_array())
+                .context("inspect groups")?;
+            let group = |name| {
+                nodes
+                    .iter()
+                    .find(|node| node["name"] == name)
+                    .context("find the test group")
+            };
+            let result = controller
+                .suggest_control(
+                    &session,
+                    serde_json::from_value(json!({
+                        "session_id":lease.session_id,"within_ref":group("Visual controls")?["ref"],
+                        "role":"button","task":"Find the Review button","visible_label":"REVIEW"
+                    }))?,
+                )
+                .await?;
+            let fields = result.structured_content.context("no OCR advice")?;
+            assert_eq!(fields["label_evidence"]["status"], "one_hint", "{fields}");
+            assert_eq!(fields["label_evidence"]["ocr_attempted"], true);
+            assert!(fields["candidates"][0]["name"].is_null());
+            assert_eq!(fields["eligible_for_input"], false);
+            assert!(controller.state.lock().unwrap().last_screenshot.is_none());
+            if perception::laya_available() {
+                let result = controller.suggest_control(&session, serde_json::from_value(json!({
+                    "session_id":lease.session_id,"within_ref":group("Work")?["ref"],
+                    "role":"button","task":"Use Remove in the Work row","verify_with_laya":true,
+                }))?).await?;
+                let fields = result.structured_content.context("no Laya preview")?;
+                assert!(
+                    matches!(
+                        fields["model_status"].as_str(),
+                        Some("corroborated" | "abstained" | "order_dependent")
+                    ),
+                    "{fields}"
+                );
+                assert_eq!(fields["eligible_for_input"], false);
+            }
+        }
         for (query, expected) in [
             ("sAvEd", Some("Saved")),
             ("sync complete", Some("Sync complete")),

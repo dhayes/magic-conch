@@ -8,6 +8,28 @@ During live sharing, `desktop_status` and screenshot metadata report `"source": 
 
 Pass `--fixture` as the executable's only argument. In this mode, `desktop_status` also reports `"source":"fixture"` and the server exposes `screenshot`. Call `screenshot` with empty arguments to receive the bundled 480 × 300 test editor as an `image/png` content block alongside a text block containing JSON frame metadata. Retrieving this synthetic image needs no display, desktop permissions, or model service. Pass `--fixture-image PATH` to use a local PNG instead. See the [screenshot fixtures and benchmark commands](../fixtures/README.md).
 
+## Find text in the shared pixels
+
+When `desktop_status.supports_screen_text_location` is true, `locate_screen_text` captures the selected display and searches for literal case-sensitive text with local OCR. Supply the current `session_id` and a `label`. Optionally supply `region` for one search area, or `candidate_regions` for up to eight already known text rectangles. Each rectangle uses `x`, `y`, `width` and `height` in native display pixels. Use `match_mode: "line"` for a complete recognized line or `"words"` for consecutive whole words. Both normalize whitespace. For example, search the bottom of a shared display for `Saved`.
+
+```json
+{"session_id":"<current session>","label":"Saved","region":{"x":20,"y":700,"width":450,"height":60},"match_mode":"words"}
+```
+
+The result reports `one_hint`, `ambiguous`, or `no_match_observed`. The last value means the recognizer found nothing in that capture. Each bound is a native display rectangle. With `candidate_regions`, `region_index` identifies the requested rectangle by its zero-based position. Tesseract returns word spans. PP-OCR returns whole candidate regions, including the surrounding pixels. The response identifies the engine and any fallback. Every result has `eligible_for_input: false`. Use a fresh screenshot and confirm the intended target before coordinate input. Use `inspect_window` to check a control's enabled state or a native status message when available. [Local engine setup](local-perception.md#enable-local-engines)
+
+On Linux builds with the desktop feature, use `session_id: "fixture"` to try the same read-only tool against the bundled sample or a supplied PNG.
+
+## Ask for a second opinion on a control
+
+On X11, `suggest_window_control` reads one visible group, row or dialog. Use the `within_ref` from `inspect_window`, the current `session_id`, an exact `role`, and the user's `task`. It requires a complete inspection of the requested group and returns up to six enabled candidates with available names, roles, bounds and states. If you also supply `visible_label`, it checks existing accessible names and searches within the verified bounds of unnamed, non-editable controls. An exact native label needs no capture when the other candidates also have names. The `label_evidence` result reports the matching candidate IDs and their evidence sources. `partial` means some candidates could not be checked. `no_match_observed` can include an OCR miss.
+
+```json
+{"session_id":"<current session>","within_ref":"<verified export dialog ref>","role":"button","task":"Find Save in this export dialog","visible_label":"Save"}
+```
+
+The response's candidate IDs apply only within that reply. Confirm the label and scope, then use a fresh observation for any approved input. An ambiguous scope, incomplete tree, expired reference or changed controls needs fresh inspection. For the optional configured Laya preview, pass `verify_with_laya: true`. It checks one independently matched accessible label in the task and reports its own model status alongside deterministic evidence. [Local engine setup and Laya evaluation](local-perception.md)
+
 ## Discover windows and desktop controls
 
 On Linux X11, a successful `inspect_window` may return `keyboard_frame_id` alongside the controls. Pass it as `frame_id` for one keyboard action in that observed window without capturing pixels. For typing into a particular field, prefer its focused `target_ref`.

@@ -8,14 +8,13 @@ The pilot measures recognition given a crop, independently of finding the crop.
 import argparse
 from hashlib import file_digest
 import json
-import math
 from pathlib import Path
 from statistics import median
 from time import perf_counter
 
-import numpy as np
 import onnxruntime as ort
 from PIL import Image
+from perception_worker import array_for_line, decode_line
 import yaml
 
 
@@ -28,29 +27,6 @@ LINES = {
     "player-volume": ("fixtures/screenshots/vlc-classic-player.png", (744, 526, 776, 540), "100%"),
     "cyberduck-search": ("fixtures/screenshots/macos-cyberduck.png", (1507, 72, 1587, 99), "Search"),
 }
-
-
-def array_for_line(image, box, height, min_width):
-    crop = image.crop(box)
-    width = math.ceil(crop.width * height / crop.height)
-    resized = crop.resize((width, height), Image.Resampling.BILINEAR)
-    bgr = np.asarray(resized, dtype=np.float32)[:, :, ::-1]
-    normalized = bgr.transpose(2, 0, 1) / 127.5 - 1
-    batch = np.zeros((1, 3, height, max(width, min_width)), dtype=np.float32)
-    batch[0, :, :, :width] = normalized
-    return batch
-
-
-def decode_line(scores, characters):
-    if scores.shape[1] != len(characters) + 1:
-        raise ValueError("model output does not match the CTC vocabulary")
-    result = []
-    previous = 0
-    for index in scores.argmax(axis=1):
-        if index and index != previous:
-            result.append(characters[index - 1])
-        previous = index
-    return "".join(result)
 
 
 def main():

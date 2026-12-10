@@ -269,7 +269,7 @@ impl Controller {
         CallToolResult::structured(data)
     }
 
-    fn reference(
+    pub(super) fn reference(
         &self,
         session_id: &str,
         token: &str,

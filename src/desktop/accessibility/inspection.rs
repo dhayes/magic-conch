@@ -65,6 +65,7 @@ pub(in crate::desktop) struct InspectedNode {
     pub(in crate::desktop) identity: ElementRef,
     pub(in crate::desktop) parent: Option<usize>,
     pub(in crate::desktop) fields: Json,
+    pub(in crate::desktop) bounds: Region,
 }
 
 pub(in crate::desktop) struct ResolvedElement {
@@ -403,11 +404,6 @@ struct Pending {
     parent: Option<usize>,
 }
 
-struct Candidate {
-    node: InspectedNode,
-    bounds: Region,
-}
-
 struct StatusWitness {
     path: OwnedObjectPath,
     ancestors: Vec<Ancestor>,
@@ -418,7 +414,7 @@ struct StatusWitness {
 #[derive(Default)]
 struct Visit {
     status_match: Option<StatusWitness>,
-    candidate: Option<Candidate>,
+    candidate: Option<InspectedNode>,
     incomplete: bool,
     unlocated_icons: bool,
 }
@@ -613,12 +609,10 @@ impl Window {
                         role,
                         name: name.clone(),
                     };
-                    visit.candidate = Some(Candidate {
-                        node: InspectedNode {
-                            identity,
-                            parent,
-                            fields: fields(role, kind, &name, states),
-                        },
+                    visit.candidate = Some(InspectedNode {
+                        identity,
+                        parent,
+                        fields: fields(role, kind, &name, states),
                         bounds,
                     });
                 }
@@ -787,7 +781,7 @@ async fn inspect_inner(
             let group = visit
                 .candidate
                 .as_ref()
-                .is_some_and(|candidate| group_role(candidate.node.identity.role).is_some())
+                .is_some_and(|candidate| group_role(candidate.identity.role).is_some())
                 .then_some(candidates.len());
             candidates.extend(visit.candidate);
             if visit.incomplete || expansion.is_err() {
@@ -876,11 +870,11 @@ async fn inspect_inner(
     let mut included = HashSet::new();
     let mut eligible = Vec::with_capacity(candidates.len());
     let in_scope = |index: usize| {
-        !document_only || has_document_ancestor(&candidates[index].node.identity.ancestors)
+        !document_only || has_document_ancestor(&candidates[index].identity.ancestors)
     };
     for (index, candidate) in candidates.iter().enumerate() {
         let ok = current.contains_visible(&visible, candidate.bounds)
-            && candidate.node.parent.is_none_or(|parent| eligible[parent]);
+            && candidate.parent.is_none_or(|parent| eligible[parent]);
         eligible.push(ok);
         if !ok {
             partial = Some("unverifiable_subtree");
@@ -889,8 +883,8 @@ async fn inspect_inner(
         if in_scope(index)
             && matches_query(
                 query.as_deref(),
-                &candidate.node.identity.name,
-                candidate.node.fields["role"].as_str().unwrap_or_default(),
+                &candidate.identity.name,
+                candidate.fields["role"].as_str().unwrap_or_default(),
             )
         {
             let mut cursor = Some(index);
@@ -898,7 +892,7 @@ async fn inspect_inner(
                 if !included.insert(i) {
                     break;
                 }
-                cursor = candidates[i].node.parent;
+                cursor = candidates[i].parent;
             }
         }
     }
@@ -906,7 +900,7 @@ async fn inspect_inner(
         partial = Some("more_controls_available");
         let mut prioritized: Vec<_> = included.into_iter().collect();
         prioritized.sort_by_key(|&index| {
-            let node = &candidates[index].node;
+            let node = &candidates[index];
             (
                 node.fields["focused"] != true,
                 group_role(node.identity.role).is_none(),
@@ -922,7 +916,7 @@ async fn inspect_inner(
                     break;
                 }
                 context.push(i);
-                cursor = candidates[i].node.parent;
+                cursor = candidates[i].parent;
             }
             if included.len() + context.len() <= MAX_RESULTS {
                 included.extend(context);
@@ -936,9 +930,9 @@ async fn inspect_inner(
     let mut positions = HashMap::new();
     for (index, mut c) in candidates.into_iter().enumerate() {
         if included.contains(&index) {
-            c.node.parent = c.node.parent.and_then(|idx| positions.get(&idx).copied());
+            c.parent = c.parent.and_then(|idx| positions.get(&idx).copied());
             positions.insert(index, nodes.len());
-            nodes.push(c.node);
+            nodes.push(c);
         }
     }
     Ok(Inspection {
@@ -1047,6 +1041,7 @@ async fn reference_for_match(
             identity,
             parent: None,
             fields: resolved.fields,
+            bounds: resolved.matched.control.bounds,
         },
         bounds,
     ))
