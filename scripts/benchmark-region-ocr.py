@@ -21,40 +21,12 @@ from time import perf_counter
 
 import numpy as np
 from PIL import Image, ImageOps
-from scipy import ndimage
+from perception_worker import rectangles
 
 from ocr_candidate_boxes import bounded_file, visible_rgb
 
 
-MAX_REGIONS = 256
 MAX_PNG_BYTES = 64 * 1024 * 1024
-
-
-def rectangles(image):
-    # Connected low-gradient pixels recover many flat backgrounds behind labels.
-    # Inspect the entire image. The query and scoring rectangles are not inputs.
-    gray = np.asarray(image, dtype=np.int16)
-    flat = np.ones(gray.shape, dtype=bool)
-    flat[1:] &= np.abs(gray[1:] - gray[:-1]) <= 4
-    flat[:, 1:] &= np.abs(gray[:, 1:] - gray[:, :-1]) <= 4
-    labels, components = ndimage.label(flat)
-    if components > 100_000:
-        return None
-    areas = np.bincount(labels.ravel())
-    boxes = []
-    for index, obj in enumerate(ndimage.find_objects(labels), 1):
-        if obj is None:
-            continue
-        ys, xs = obj
-        w, h = xs.stop - xs.start, ys.stop - ys.start
-        if 19 <= w <= 500 and 10 <= h <= 78 and w >= h and areas[index] >= 0.55 * w * h:
-            crop = image.crop((xs.start, ys.start, xs.stop, ys.stop))
-            lo, hi = crop.getextrema()
-            if hi - lo >= 28:
-                boxes.append((xs.start, ys.start, xs.stop, ys.stop))
-                if len(boxes) > MAX_REGIONS:
-                    return None
-    return boxes
 
 
 def read_words(image):

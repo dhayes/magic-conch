@@ -10,6 +10,8 @@ on:
       - scripts/benchmark-grounding.py
       - scripts/test_benchmark_grounding.py
       - 'scripts/*ocr*.py'
+      - scripts/perception_worker.py
+      - scripts/test_perception_worker.py
       - docs/ppocr-tiny-manifest.json
   push:
     branches: [main]
@@ -21,6 +23,8 @@ on:
       - scripts/benchmark-grounding.py
       - scripts/test_benchmark_grounding.py
       - 'scripts/*ocr*.py'
+      - scripts/perception_worker.py
+      - scripts/test_perception_worker.py
       - docs/ppocr-tiny-manifest.json
 
 permissions:
@@ -41,3 +45,5 @@ jobs:
         run: /usr/bin/python3 scripts/test_benchmark_grounding.py
       - name: Test offline OCR geometry, visible pixels and exact matching
         run: /usr/bin/python3 -m unittest discover -s scripts -p 'test*ocr*.py'
+      - name: Test the Laya evidence gate without downloaded weights
+        run: /usr/bin/python3 scripts/test_perception_worker.py

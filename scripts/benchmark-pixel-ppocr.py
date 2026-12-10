@@ -18,33 +18,9 @@ import tempfile
 from time import perf_counter
 
 from PIL import Image
+from perception_worker import distinct_hits, recognize_boxes
 
 SCRIPTS = Path(__file__).resolve().parent
-
-
-def same_region(a, b):
-    if a == b:
-        return True
-    intersection = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(
-        0, min(a[3], b[3]) - max(a[1], b[1])
-    )
-    area_a = (a[2] - a[0]) * (a[3] - a[1])
-    area_b = (b[2] - b[0]) * (b[3] - b[1])
-    return intersection >= 0.9 * (area_a + area_b - intersection)
-
-
-def distinct_hits(hits):
-    # Collapse only near-identical boxes. Each member must agree with every
-    # other member, so a chain of overlapping controls cannot fuse two labels.
-    groups = []
-    for box, occurrences in sorted(hits):
-        for group in groups:
-            if all(same_region(box, other) for other, _ in group):
-                group.append((box, occurrences))
-                break
-        else:
-            groups.append([(box, occurrences)])
-    return [(g[0][0], max(count for _, count in g)) for g in groups]
 
 
 def pixel_predictions(image, query, propose, predict):
@@ -52,22 +28,6 @@ def pixel_predictions(image, query, propose, predict):
     if boxes is None:
         raise ValueError("region proposal limit exceeded; cannot claim full evaluation")
     return recognize_boxes(image, query, boxes, predict)
-
-
-def recognize_boxes(image, query, boxes, predict):
-    words = query.split()
-    word_hits, line_hits = [], []
-    for box in boxes:
-        tokens = predict(image, box).split()
-        count = sum(
-            tokens[i : i + len(words)] == words
-            for i in range(len(tokens) - len(words) + 1)
-        )
-        if count:
-            word_hits.append((box, count))
-        if tokens == words:
-            line_hits.append((box, 1))
-    return len(boxes), distinct_hits(word_hits), distinct_hits(line_hits)
 
 
 def locate_image(path, query, match_mode, propose, predict, ppocr, fallback=None):

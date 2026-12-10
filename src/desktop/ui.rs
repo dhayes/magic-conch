@@ -326,6 +326,16 @@ fn panel(
     local.append(&model_options);
     local.append(&vision);
     local.append(&setup);
+    if super::perception::screen_text_available() {
+        local.append(&label(
+            "Local text recognition is available for searches of the shared display.",
+        ));
+    }
+    if super::perception::laya_available() {
+        local.append(&label(
+            "The optional Laya verification preview is configured.",
+        ));
+    }
     let hardware = gtk::Expander::new(Some("System hardware"));
     hardware.set_expanded(true);
     system_specs.set_margin_top(8);

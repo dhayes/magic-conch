@@ -87,7 +87,14 @@ async fn fixture_mode_returns_the_bundled_png_over_stdio() {
 
         let listed = request(&mut input, &mut output, 2, "tools/list", json!({})).await;
         let tools = listed["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 4);
+        let screen_text = cfg!(all(target_os = "linux", feature = "desktop"));
+        assert_eq!(tools.len(), 4 + usize::from(screen_text));
+        assert_eq!(
+            tools
+                .iter()
+                .any(|tool| tool["name"] == "locate_screen_text"),
+            screen_text
+        );
         assert!(tools.iter().any(|tool| tool["name"] == "desktop_status"));
         assert!(tools.iter().any(|tool| tool["name"] == "screenshot"));
         assert!(tools.iter().any(|tool| tool["name"] == "describe_screen"));
@@ -198,6 +205,85 @@ async fn desktop_status_distinguishes_panel_absence_refusal_and_an_inactive_gran
         assert!(server.wait().await.unwrap().success());
         std::fs::remove_dir_all(runtime).unwrap();
     }).await.expect("desktop status diagnostics timed out");
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[tokio::test]
+async fn scoped_text_location_in_fixture_returns_only_observation_bounds() {
+    use std::{fs, os::unix::fs::PermissionsExt as _, path::PathBuf};
+
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let path = std::env::temp_dir().join(format!("magic-conch-ocr-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&path).unwrap();
+    let scratch = Scratch(path);
+    let engine = scratch.0.join("tesseract");
+    fs::write(
+        &engine,
+        concat!(
+            "#!/bin/sh\n/bin/cat >/dev/null\n",
+            "printf '%s\\n' 'level' ",
+            "'5\t1\t1\t1\t1\t1\t4\t2\t10\t9\t90\tSave' ",
+            "'5\t1\t1\t1\t2\t1\t20\t16\t10\t9\t90\tSave'\n"
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&engine, fs::Permissions::from_mode(0o700)).unwrap();
+    let (mut child, mut input, mut output) = start(
+        &["--fixture"],
+        &[
+            ("PATH", scratch.0.to_str().unwrap()),
+            ("MAGIC_CONCH_PP_OCR_MODEL_DIR", ""),
+        ],
+    )
+    .await;
+    let reply = request(
+        &mut input,
+        &mut output,
+        2,
+        "tools/call",
+        json!({
+            "name":"locate_screen_text", "arguments": {"session_id":"fixture","label":"Save",
+                "region":{"x":100,"y":70,"width":80,"height":35}}
+        }),
+    )
+    .await;
+    let result = &reply["structuredContent"];
+    assert_eq!(result["status"], "ambiguous", "{reply}");
+    assert_eq!(result["source"], "tesseract");
+    assert_eq!(result["eligible_for_input"], false);
+    assert_eq!(
+        result["matches"],
+        json!([
+            {"bounds":{"x":104,"y":72,"width":10,"height":9},"occurrences":1},
+            {"bounds":{"x":120,"y":86,"width":10,"height":9},"occurrences":1}
+        ])
+    );
+    assert!(result.get("frame_id").is_none());
+    assert_eq!(reply["content"].as_array().unwrap().len(), 1);
+    let reply = request(
+        &mut input,
+        &mut output,
+        3,
+        "tools/call",
+        json!({
+            "name":"locate_screen_text", "arguments": {"session_id":"fixture","label":"Save",
+                "candidate_regions":[{"x":100,"y":70,"width":80,"height":35},
+                    {"x":200,"y":70,"width":15,"height":20}]}
+        }),
+    )
+    .await;
+    let result = &reply["structuredContent"];
+    assert_eq!(result["status"], "ambiguous", "{reply}");
+    assert_eq!(result["matches"].as_array().unwrap().len(), 3);
+    assert_eq!(result["matches"][2]["region_index"], 1);
+    assert_eq!(result["matches"][2]["bounds"]["x"], 204);
+    drop(input);
+    assert!(child.wait().await.unwrap().success());
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop"))]
