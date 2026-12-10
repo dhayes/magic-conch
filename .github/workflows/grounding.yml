@@ -1,0 +1,33 @@
+name: Grounding benchmark tests
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/grounding.yml
+      - fixtures/screenshots/**
+      - fixtures/test-editor.png
+      - scripts/benchmark-grounding.py
+      - scripts/test_benchmark_grounding.py
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/grounding.yml
+      - fixtures/screenshots/**
+      - fixtures/test-editor.png
+      - scripts/benchmark-grounding.py
+      - scripts/test_benchmark_grounding.py
+
+permissions:
+  contents: read
+
+jobs:
+  fixture-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install fixture test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core python3-pil
+      - name: Test fixture selection and scoring
+        run: /usr/bin/python3 scripts/test_benchmark_grounding.py
