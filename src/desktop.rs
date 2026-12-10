@@ -432,6 +432,7 @@ impl std::error::Error for ClickResultCheckFailed {}
 struct AccessibleTargetFailure {
     status: &'static str,
     reason: String,
+    candidates: Vec<serde_json::Value>,
 }
 
 impl AccessibleTargetFailure {
@@ -439,6 +440,7 @@ impl AccessibleTargetFailure {
         Self {
             status,
             reason: reason.into(),
+            candidates: Vec::new(),
         }
     }
 
@@ -447,7 +449,7 @@ impl AccessibleTargetFailure {
     }
 
     fn click_result(&self) -> CallToolResult {
-        CallToolResult::structured_error(json!({
+        let mut data = json!({
             "status": self.status,
             "source": "accessibility",
             "reason": self.reason,
@@ -464,7 +466,14 @@ impl AccessibleTargetFailure {
                 _ => "Inspect the focused window again and identify the intended control.",
             },
             "observe_before_retry": false,
-        }))
+        });
+        if !self.candidates.is_empty() {
+            data["candidates"] = json!(self.candidates);
+            data["next_action"] = json!(
+                "Choose an enabled candidate only if its group and control identify the intended target. Pass its ref as target_ref to click_accessible. If still ambiguous, inspect the window or ask the user."
+            );
+        }
+        CallToolResult::structured_error(data)
     }
 }
 
@@ -1129,6 +1138,10 @@ impl Controller {
                         | Action::MoveAndClick(_)
                         | Action::MoveAndClickVerified(_)
                 );
+            let offer_candidates = action
+                .accessible_click()
+                .is_some_and(|click| click.control.is_some() && click.window_frame_id.is_none());
+            let candidate_lifetime = offer_candidates.then(|| self.control_revision.subscribe());
             let evidence_lifetime = (action.expected_result().is_some()
                 || action.expected_focus_ref().is_some()
                 || action
@@ -1136,7 +1149,7 @@ impl Controller {
                     .is_some_and(|c| c.transition.is_some()))
             .then(|| (lease.current.clone(), self.control_revision.subscribe()));
             let input_socket = &mut *socket;
-            let recovery_lease = lease.clone();
+            let mut recovery_lease = lease.clone();
             let mut recovery = None;
             let recovery_slot = recovery_enabled.then_some(&mut recovery);
             let response = self
@@ -1172,6 +1185,7 @@ impl Controller {
                                         &session_id,
                                         target,
                                         pointer_arrived,
+                                        offer_candidates && !pointer_arrived,
                                     )
                                 },
                                 recovery_slot,
@@ -1230,6 +1244,29 @@ impl Controller {
                 if data.get("next_action").is_none() {
                     data["next_action"] = json!("Observe the current focus before continuing.");
                 }
+            }
+            if let Some(mut control) = candidate_lifetime
+                && data.get("candidates").is_some()
+            {
+                if !control.has_changed().unwrap_or(true)
+                    && self.state.lock().unwrap().session_id == requested_session
+                {
+                    return recovery_lease
+                        .deliver_observation_until(
+                            socket,
+                            std::future::ready(Ok(CallToolResult::structured_error(data))),
+                            async {
+                                let _ = control.changed().await;
+                            },
+                        )
+                        .await
+                        .map(|_| ());
+                }
+                data.as_object_mut().unwrap().remove("candidates");
+                data["next_action"] = json!(
+                    "Check desktop_status and inspect the current focused window before choosing a control."
+                );
+                self.add_input_control_guidance(&requested_session, &mut data);
             }
             if let Some(recovery) = recovery {
                 if named_click_retry && data["input_dispatch"] == "not_dispatched" {
@@ -1543,6 +1580,7 @@ impl Controller {
         session_id: &str,
         target: AccessibleClickTarget,
         pointer_arrived: bool,
+        offer_candidates: bool,
     ) -> Result<AccessibleTarget, AccessibleTargetFailure> {
         if let AccessibleClickTarget::Reference(token, usage) = target {
             return self
@@ -1559,10 +1597,25 @@ impl Controller {
             }
             1 => controls.remove(0),
             _ => {
-                return Err(AccessibleTargetFailure::new(
+                let mut failure = AccessibleTargetFailure::new(
                     "ambiguous",
                     "More than one visible control matches the request.",
-                ));
+                );
+                if offer_candidates
+                    && let Some(nodes) =
+                        accessibility::ambiguity_candidates(sharing, &scope, &controls).await
+                {
+                    let mut state = self.state.lock().unwrap();
+                    if state.session_id == session_id
+                        && !state.local_active
+                        && matches!(&state.phase, Phase::Live(session) if session.control_enabled())
+                    {
+                        failure.candidates = state
+                            .references
+                            .register_nodes(nodes, std::time::Instant::now());
+                    }
+                }
+                return Err(failure);
             }
         };
         if matched.control.state == ControlState::Disabled {
@@ -4877,7 +4930,11 @@ mod tests {
     async fn accessible_click_does_not_activate_a_replacement_or_ambiguous_target() {
         use crate::input::{AccessibleClick, Event};
 
-        for initial_ambiguity in [true, false] {
+        for (initial_ambiguity, choices_verified) in [(true, false), (true, true), (false, false)] {
+            let candidates = vec![
+                json!({"ref":"work", "groups":["Work"]}),
+                json!({"ref":"personal", "groups":["Personal"]}),
+            ];
             let (controller, session_id) = open_test_session();
             let generation = controller.state.lock().unwrap().generation;
             let request = Action::ClickAccessible(AccessibleClick {
@@ -4921,10 +4978,12 @@ mod tests {
                     |_, pointer_arrived| {
                         std::future::ready(if initial_ambiguity {
                             assert!(!pointer_arrived);
-                            Err(AccessibleTargetFailure::new(
-                                "ambiguous",
-                                "Multiple matches",
-                            ))
+                            let mut failure =
+                                AccessibleTargetFailure::new("ambiguous", "Multiple matches");
+                            if choices_verified {
+                                failure.candidates = candidates.clone();
+                            }
+                            Err(failure)
                         } else if pointer_arrived {
                             Ok(test_accessible_target("/replacement"))
                         } else {
@@ -4934,7 +4993,19 @@ mod tests {
                     None,
                 )
                 .await;
+            assert_eq!(reply.is_error, Some(true));
             let reply = reply.structured_content.unwrap();
+            if choices_verified {
+                assert_eq!(reply["candidates"], json!(candidates));
+                assert!(
+                    reply["next_action"]
+                        .as_str()
+                        .unwrap()
+                        .contains("target_ref")
+                );
+            } else {
+                assert!(reply.get("candidates").is_none());
+            }
             assert_eq!(
                 reply["status"],
                 if initial_ambiguity {

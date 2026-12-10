@@ -82,11 +82,18 @@ struct Window {
 }
 
 impl Window {
-    async fn open(sharing: &Sharing, reference: Option<&ElementRef>) -> LookupResult<Self> {
+    async fn open(
+        sharing: &Sharing,
+        reference: Option<&ElementRef>,
+        expected: Option<&AccessibilityScope>,
+    ) -> LookupResult<Self> {
         let (scope, visible) = sharing
             .accessibility_visible_regions()
             .await
             .map_err(|_| SCOPE_ERROR)?;
+        if expected.is_some_and(|original| original != &scope) {
+            return Err(STALE_REF);
+        }
         let tree = if let Some(reference) = reference {
             if reference.xid != scope.xid || reference.pid != scope.pid {
                 return Err(STALE_REF);
@@ -350,7 +357,9 @@ pub(in crate::desktop) async fn resolve_element(
     let _trace = crate::desktop::diagnostics::Span::begin("provider reference check");
     let stale = |reason| AccessibleTargetFailure::new("stale_ref", reason);
     timeout(INSPECT_TIME, async {
-        let window = Window::open(sharing, Some(element)).await.map_err(stale)?;
+        let window = Window::open(sharing, Some(element), None)
+            .await
+            .map_err(stale)?;
         let (resolved, bounds) = window.resolve(element).await.map_err(stale)?;
         if for_click {
             if group_role(element.role).is_some() {
@@ -575,7 +584,7 @@ async fn inspect_inner(
     within: Option<&ElementRef>,
     document_only: bool,
 ) -> LookupResult<Inspection> {
-    let window = Window::open(sharing, within).await?;
+    let window = Window::open(sharing, within, None).await?;
     let query = query.map(|text| text.trim().to_lowercase());
     let mut pending = VecDeque::new();
     let mut deferred = VecDeque::new();
@@ -846,7 +855,7 @@ pub(in crate::desktop) async fn unique_reference(
     query: &ControlQuery,
 ) -> Result<Option<InspectedNode>, String> {
     timeout(INSPECT_TIME, async {
-        let window = Window::open(sharing, None).await?;
+        let window = Window::open(sharing, None, None).await?;
         let controls = window
             .tree
             .find_controls(&window.path, window.origin, &window.scope, query)
@@ -854,66 +863,122 @@ pub(in crate::desktop) async fn unique_reference(
         let [target] = controls.as_slice() else {
             return Ok(None);
         };
-        let node = &target.identity.node;
-        let parents = window
-            .tree
-            .visible_parents(&window.path, node)
-            .await?
-            .ok_or(STALE_REF)?;
-        let mut path = node;
-        let mut ancestors = Vec::new();
-        while let Some(parent) = parents.get(path) {
-            path = parent;
-            if parent == &window.path {
-                break;
-            }
-            let (role, state) = window.tree.role_and_state(parent.as_str()).await?;
-            if private_branch(role, state) || state.has(EDITABLE) || role == 79 {
-                return Err(STALE_REF);
-            }
-            let group_name = if group_role(role).is_some() {
-                let name = window.label(parent).await?;
-                (!name.is_empty()).then_some(name)
-            } else {
-                None
-            };
-            ancestors.push(Ancestor {
-                path: parent.clone(),
-                role,
-                group_name,
-            });
-        }
-        if path != &window.path {
-            return Err(STALE_REF);
-        }
-        ancestors.reverse();
-        let (role, _) = window.tree.role_and_state(node.as_str()).await?;
-        let identity = ElementRef {
-            tree: window.tree.clone(),
-            xid: window.scope.xid,
-            pid: window.scope.pid,
-            window: window.path.clone(),
-            ancestors,
-            node: node.clone(),
-            role,
-            name: target.control.name.clone(),
-        };
-        let (resolved, bounds) = window.resolve(&identity).await?;
-        window.check_activation(&identity, &resolved).await?;
-        if !target.same_target(&resolved.matched) {
-            return Err(STALE_REF);
-        }
+        let (node, bounds) = reference_for_match(&window, target).await?;
         sharing
             .recheck_accessibility_scope(&window.scope, &bounds)
             .await
             .map_err(|_| SCOPE_ERROR)?;
-        Ok(Some(InspectedNode {
-            identity,
-            parent: None,
-            fields: resolved.fields,
-        }))
+        Ok(Some(node))
     })
     .await
     .map_err(|_| "The accessibility provider timed out.")?
     .map_err(str::to_owned)
+}
+
+async fn reference_for_match(
+    window: &Window,
+    target: &MatchedControl,
+) -> LookupResult<(InspectedNode, Vec<Region>)> {
+    if target.identity.application != window.tree.application
+        || target.identity.window != window.path
+    {
+        return Err(STALE_REF);
+    }
+    let node = &target.identity.node;
+    let parents = window
+        .tree
+        .visible_parents(&window.path, node)
+        .await?
+        .ok_or(STALE_REF)?;
+    let mut path = node;
+    let mut ancestors = Vec::new();
+    while let Some(parent) = parents.get(path) {
+        path = parent;
+        if parent == &window.path {
+            break;
+        }
+        let (role, state) = window.tree.role_and_state(parent.as_str()).await?;
+        if private_branch(role, state) || state.has(EDITABLE) || role == 79 {
+            return Err(STALE_REF);
+        }
+        let group_name = if group_role(role).is_some() {
+            let name = window.label(parent).await?;
+            (!name.is_empty()).then_some(name)
+        } else {
+            None
+        };
+        ancestors.push(Ancestor {
+            path: parent.clone(),
+            role,
+            group_name,
+        });
+    }
+    if path != &window.path {
+        return Err(STALE_REF);
+    }
+    ancestors.reverse();
+    let (role, _) = window.tree.role_and_state(node.as_str()).await?;
+    let identity = ElementRef {
+        tree: window.tree.clone(),
+        xid: window.scope.xid,
+        pid: window.scope.pid,
+        window: window.path.clone(),
+        ancestors,
+        node: node.clone(),
+        role,
+        name: target.control.name.clone(),
+    };
+    let (resolved, bounds) = window.resolve(&identity).await?;
+    window.check_activation(&identity, &resolved).await?;
+    if !target.same_target(&resolved.matched) {
+        return Err(STALE_REF);
+    }
+
+    Ok((
+        InspectedNode {
+            identity,
+            parent: None,
+            fields: resolved.fields,
+        },
+        bounds,
+    ))
+}
+
+// Enrich only the original, exact matches. A change to the focused native
+// window, provider identity, control geometry or ancestry invalidates the reply.
+pub(in crate::desktop) async fn ambiguity_candidates(
+    sharing: &Sharing,
+    scope: &AccessibilityScope,
+    matches: &[MatchedControl],
+) -> Option<Vec<InspectedNode>> {
+    if !(2..=MAX_MATCHES).contains(&matches.len()) {
+        return None;
+    }
+    timeout(INSPECT_TIME, async {
+        let window = Window::open(sharing, None, Some(scope)).await?;
+        let mut candidates = Vec::new();
+        let mut all_bounds = Vec::new();
+        for target in matches {
+            let (mut node, bounds) = reference_for_match(&window, target).await?;
+            let groups: Vec<_> = node
+                .identity
+                .ancestors
+                .iter()
+                .filter_map(|ancestor| ancestor.group_name.as_deref())
+                .collect();
+            if !groups.is_empty() {
+                node.fields["groups"] = json!(groups);
+            }
+            candidates.push(node);
+            all_bounds.extend(bounds);
+        }
+        sharing
+            .recheck_accessibility_scope(scope, &all_bounds)
+            .await
+            .map_err(|_| SCOPE_ERROR)?;
+        Ok::<_, &'static str>(candidates)
+    })
+    .await
+    .ok()?
+    .ok()
 }

@@ -22,7 +22,10 @@ mod browser_tests;
 mod image_results;
 mod inspection;
 
-pub(super) use inspection::{ElementRef, Inspection, inspect, resolve_element, unique_reference};
+pub(super) use inspection::{
+    ElementRef, InspectedNode, Inspection, ambiguity_candidates, inspect, resolve_element,
+    unique_reference,
+};
 
 mod shell;
 pub(super) use shell::{ShellRef, inspect_shell, resolve_shell};

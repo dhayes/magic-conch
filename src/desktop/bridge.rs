@@ -455,6 +455,55 @@ async fn input_exchange(
 #[cfg(test)]
 static TEST_CONNECTION: std::sync::Mutex<Option<UnixStream>> = std::sync::Mutex::new(None);
 
+#[cfg(test)]
+tokio::task_local! {
+    static SCRIPTED_CONNECTIONS: std::cell::RefCell<std::collections::VecDeque<UnixStream>>;
+}
+
+/// Run one workflow future against a panel that checks each length-prefixed request in order.
+#[cfg(test)]
+pub(super) async fn with_scripted_panel<T>(
+    exchanges: Vec<(serde_json::Value, CallToolResult)>,
+    client: impl Future<Output = T>,
+) -> T {
+    assert!(
+        exchanges.len() <= 64,
+        "panel script exceeds its socket budget"
+    );
+    let mut connections = std::collections::VecDeque::new();
+    let mut replies = Vec::new();
+    for (request, reply) in exchanges {
+        let (client, panel) = UnixStream::pair().unwrap();
+        connections.push_back(client);
+        replies.push((panel, request, reply));
+    }
+
+    let serve = async {
+        for (mut panel, expected, reply) in replies {
+            let request: serde_json::Value = receive_message(&mut panel).await.unwrap();
+            assert_eq!(request, expected, "unexpected panel request");
+            write(&mut panel, &reply).await.unwrap();
+        }
+    };
+    let check_client = async {
+        let result = client.await;
+        SCRIPTED_CONNECTIONS.with(|connections| {
+            assert!(
+                connections.borrow().is_empty(),
+                "workflow skipped a panel request"
+            );
+        });
+        result
+    };
+    let run = SCRIPTED_CONNECTIONS.scope(std::cell::RefCell::new(connections), async {
+        let (result, ()) = tokio::join!(check_client, serve);
+        result
+    });
+    timeout(HANDSHAKE_TIMEOUT, run)
+        .await
+        .expect("scripted panel timed out")
+}
+
 pub(crate) async fn status() -> CallToolResult {
     read_status(false).await
 }
@@ -538,6 +587,15 @@ impl std::fmt::Display for PanelAbsent {
 impl std::error::Error for PanelAbsent {}
 
 pub(super) async fn connect() -> Result<UnixStream> {
+    #[cfg(test)]
+    if let Ok(socket) = SCRIPTED_CONNECTIONS.try_with(|connections| {
+        connections
+            .borrow_mut()
+            .pop_front()
+            .expect("workflow opened an extra panel connection")
+    }) {
+        return Ok(socket);
+    }
     #[cfg(test)]
     if let Some(socket) = TEST_CONNECTION.lock().unwrap().take() {
         return Ok(socket);

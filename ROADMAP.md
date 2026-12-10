@@ -4,6 +4,8 @@
 
 **Developer preview.** The first release candidate targets supervised use with a local MCP client on Ubuntu 24.04 amd64 in an Xorg login. Start with the model-free view-only quick start and use a scratch window to qualify optional input. The milestones below include earlier development and platform experiments. Check the acceptance record for what ran against the current candidate. [Quick start](README.md#quick-start) · [Acceptance checklist](docs/acceptance.md)
 
+The [interaction speed experiments](docs/interaction-speed.md) prioritize shorter supervised tasks and define how to measure each change against a correct outcome.
+
 ## How the finished app works
 
 1. The user opens one desktop application and sets up local descriptions from its window. The app manages its bundled inference runtime and caches the model after a one-time download. The user clicks a display in the app’s visual layout and confirms sharing through the system picker where required. The panel shows the selected source, whether input is enabled and that the assistant can request descriptions or images.
