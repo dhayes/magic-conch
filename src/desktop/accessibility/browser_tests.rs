@@ -669,7 +669,7 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
         let frame = screenshot_metadata().await?;
         assert_eq!(
             frame["named_control_guidance"],
-            crate::desktop::NAMED_CONTROL_GUIDANCE
+            crate::desktop::FALLBACK_GUIDANCE
         );
         let frame_id = frame["frame_id"].as_str().context("Missing frame ID")?;
         let result = timeout(
