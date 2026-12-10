@@ -106,6 +106,7 @@ async fn workflow_focus_context_binds_only_the_native_focused_client() -> Result
     let observe = |app: &str| {
         request(Request::FocusContext {
             session_id: session_id.to_owned(),
+            control: None,
             window: WindowMatch {
                 app: Some(app.to_owned()),
                 title_contains: Some("RÉSUMÉ".to_owned()),

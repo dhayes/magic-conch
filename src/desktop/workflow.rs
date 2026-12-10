@@ -11,6 +11,7 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::{Request, focus_context::WindowMatch};
@@ -77,6 +78,13 @@ enum Step {
     Wait {
         /// Wait for this window to gain focus and use it as the guard for subsequent steps.
         window: WindowMatch,
+        /// Also wait for one enabled control with this exact name and optional role in that window. Requires supports_workflow_control_wait.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        control: Option<ControlQuery>,
+        /// Wait limit in milliseconds, default 8000. Returns as soon as the condition is verified.
+        #[schemars(range(min = 1, max = MAX_WAIT_FOR_MS))]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        timeout_ms: Option<u64>,
     },
     Click {
         /// Existing control or shell reference. Use exactly one selector.
@@ -360,8 +368,20 @@ impl Workflow {
             }
             previous_requests_focus = step.requests_focus_evidence();
             match step {
-                Step::Wait { window } => {
+                Step::Wait {
+                    window,
+                    control,
+                    timeout_ms,
+                } => {
                     window.validate()?;
+                    if let Some(control) = control {
+                        control.validate()?;
+                    }
+                    if timeout_ms.is_some_and(|ms| !(1..=MAX_WAIT_FOR_MS).contains(&ms)) {
+                        return Err(format!(
+                            "A wait step's timeout_ms must be between 1 and {MAX_WAIT_FOR_MS}."
+                        ));
+                    }
                     has_window = true;
                 }
                 Step::Click {
@@ -538,6 +558,23 @@ impl WorkflowClient {
                 "Use a supported observation or omit observe before sending the steps.",
             );
         }
+        if status["supports_workflow_control_wait"] != true
+            && workflow.steps.iter().any(|step| {
+                matches!(
+                    step,
+                    Step::Wait {
+                        control: Some(_),
+                        ..
+                    }
+                )
+            })
+        {
+            return input_rejection(
+                "unsupported",
+                "This panel does not support waiting for a named control.",
+                "Wait for the window and observe its controls before sending later steps.",
+            );
+        }
         let key = key.map(str::to_owned);
         let mut receipt = json!({"status":"in_progress","session_id":session_id,"steps":[]});
         if let Some(key) = &key {
@@ -573,9 +610,17 @@ impl WorkflowClient {
         let mut recovery = None;
         let mut previous_focus: Option<String> = None;
         for (index, step) in steps.into_iter().enumerate() {
-            if let Step::Wait { window: next } = step {
-                let ready = wait_for_window(session_id, &next, WAIT_LIMIT, &cancel).await;
-                append(&mut receipt, index, "wait", &ready);
+            let started = Instant::now();
+            if let Step::Wait {
+                window: next,
+                control,
+                timeout_ms,
+            } = step
+            {
+                let timeout = timeout_ms.map_or(WAIT_LIMIT, Duration::from_millis);
+                let ready =
+                    wait_for_window(session_id, &next, control.as_ref(), timeout, &cancel).await;
+                append(&mut receipt, index, "wait", &ready, started);
                 self.record(key.as_deref(), &receipt);
                 if ready["status"] != "ok" {
                     stopped = true;
@@ -591,12 +636,12 @@ impl WorkflowClient {
             let evidence = if previous.is_some() {
                 previous
             } else if let Some(window) = window.as_ref().filter(|_| step.needs_window()) {
-                let current = focus_context(session_id, window, &cancel).await;
+                let current = focus_context(session_id, window, None, &cancel).await;
                 let Some(frame) = current["keyboard_frame_id"]
                     .as_str()
                     .filter(|_| current["status"] == "ok")
                 else {
-                    append(&mut receipt, index, step.name(), &current);
+                    append(&mut receipt, index, step.name(), &current, started);
                     stopped = true;
                     break;
                 };
@@ -609,6 +654,7 @@ impl WorkflowClient {
                     &json!({
                         "status":"miss","reason":"The preceding step supplied no verified keyboard focus."
                     }),
+                    started,
                 );
                 stopped = true;
                 break;
@@ -642,7 +688,7 @@ impl WorkflowClient {
                     .to_owned()
             });
             previous_focus = focus_token(&fields);
-            append(&mut receipt, index, name, &fields);
+            append(&mut receipt, index, name, &fields, started);
             receipt.as_object_mut().unwrap().remove("pending_step");
             self.record(key.as_deref(), &receipt);
             if control_interruption.is_some()
@@ -663,7 +709,8 @@ impl WorkflowClient {
         }
         if !stopped && let Some(window) = wait_for {
             let timeout = wait_for_timeout_ms.map_or(WAIT_LIMIT, Duration::from_millis);
-            let pending = wait_for_window(session_id, &window, timeout, &cancel).await;
+            let started = Instant::now();
+            let pending = wait_for_window(session_id, &window, None, timeout, &cancel).await;
             if pending["status"] == "ok" {
                 previous_focus = focus_token(&pending);
                 receipt["wait_for"] = json!({"status":"ok"});
@@ -671,6 +718,7 @@ impl WorkflowClient {
                 receipt["wait_for"] = pending;
                 stopped = true;
             }
+            receipt["wait_for"]["elapsed_ms"] = json!(started.elapsed().as_millis());
         }
         if cancel.is_cancelled() {
             stopped = true;
@@ -710,7 +758,10 @@ impl WorkflowClient {
         let (observation, images) = if let Some(view) =
             observe.filter(|_| control_interruption.is_none() && !cancel.is_cancelled())
         {
-            observe_at_end(session_id, view, observe_query, &cancel).await
+            let started = Instant::now();
+            let result = observe_at_end(session_id, view, observe_query, &cancel).await;
+            receipt["observation_elapsed_ms"] = json!(started.elapsed().as_millis());
+            result
         } else {
             (None, Vec::new())
         };
@@ -814,8 +865,8 @@ fn stopped_pointer_frame(
     Some((frame.clone(), image))
 }
 
-fn append(receipt: &mut Value, index: usize, op: &str, fields: &Value) {
-    let mut step = json!({"index":index,"op":op});
+fn append(receipt: &mut Value, index: usize, op: &str, fields: &Value, started: Instant) {
+    let mut step = json!({"index":index,"op":op,"elapsed_ms":started.elapsed().as_millis()});
     for field in [
         "status",
         "reason",
@@ -884,12 +935,13 @@ fn response(
 async fn focus_context(
     session_id: &str,
     window: &WindowMatch,
+    control: Option<&ControlQuery>,
     cancel: &CancellationToken,
 ) -> Value {
     tokio::select! {
         biased;
         _ = cancel.cancelled() => json!({"status":"cancelled","reason":"Sequence cancelled."}),
-        result = super::call(Request::FocusContext { session_id:session_id.to_owned(), window:window.clone() }) =>
+        result = super::call(Request::FocusContext { session_id:session_id.to_owned(), window:window.clone(), control:control.cloned() }) =>
             result.ok().and_then(|result| result.structured_content)
                   .unwrap_or_else(|| json!({"status":"unavailable","reason":"Could not check the focused window."})),
     }
@@ -898,13 +950,20 @@ async fn focus_context(
 async fn wait_for_window(
     session_id: &str,
     window: &WindowMatch,
+    control: Option<&ControlQuery>,
     timeout: Duration,
     cancel: &CancellationToken,
 ) -> Value {
-    poll_for_window(timeout, cancel, || {
-        focus_context(session_id, window, cancel)
+    let mut result = poll_for_window(timeout, cancel, || {
+        focus_context(session_id, window, control, cancel)
     })
-    .await
+    .await;
+    if control.is_some() && result["status"] == "timed_out" {
+        result["reason"] = json!(
+            "The expected window and enabled control were not verified before the deadline. Observe the app before continuing."
+        );
+    }
+    result
 }
 
 async fn poll_for_window<F: Future<Output = Value>>(
@@ -1000,6 +1059,7 @@ async fn observe_at_end(
             "control_state":status["control_state"],
             "control_enabled":status["control_enabled"],
             "supports_workflow_v1":status["supports_workflow_v1"],
+            "supports_workflow_control_wait":status["supports_workflow_control_wait"] == true,
             "supports_window_inspection":status["supports_window_inspection"],
             "supports_document_inspection":status["supports_document_inspection"],
             "supports_status_match":status["supports_status_match"],
@@ -1058,7 +1118,7 @@ fn has_usable_controls(window: &Value) -> bool {
 
 fn context_guidance(window: &Value) -> &'static str {
     if has_usable_controls(window) {
-        "Use these controls for this app and the desktop entries for switching windows. Get more evidence only for the target or outcome you still need."
+        "Use these controls for this app and the desktop entries for switching windows. Batch known actions up to the next unresolved target or outcome. Put a wait step before actions in a known next window."
     } else if window["status"] == "ok" && window["coverage"] == "partial" {
         "Use desktop entries to switch apps. If you know the label or role of a missing app control, narrow the inspection. Use pixels when they can resolve the missing target."
     } else {

@@ -44,6 +44,8 @@ To open Menu, find its entry in `panel_items` and call `click_accessible` with t
 
 Start a live task with `desktop_steps({"request_id":"initial-context","steps":[],"observe":"context"})` to get the sharing and control state, desktop inventory, and controls in the focused window in one call. On X11, when `observation.sharing.supports_workflow_v1` is true and control is `agent_ready`, group up to 22 known steps in order. Pass the current `session_id` to keep the sequence tied to the grant you observed.
 
+Keep known actions in the same batch when a launcher, shortcut or control leads to a known next window. Put a `wait` step between the action that opens it and the actions that belong there. End the batch at the first decision that needs fresh evidence, such as choosing a search result or resolving an unfamiliar dialog. Ask for the smallest observation that answers that decision.
+
 Use current control references returned by an earlier observation. A `type` step with `target_ref` checks that the editable field has focus before sending text. If needed, put a `click` on that reference first. A `check` step sets the checkbox to the requested `checked` state and skips the press when the state already matches. For an exact-name click or a keyboard action without a frame or field reference, supply `window` with its exact `app`, a distinctive `title_contains`, or both. The panel checks the focused window before those steps.
 
 ```json
@@ -66,6 +68,14 @@ For `click_at` and `drag`, use coordinates and a still-valid `frame_id` from a s
 Give each input sequence a unique `request_id` of 1–64 printable ASCII characters without spaces. Each ID runs at most once in the current adapter process. After a lost reply, resend the identical request with the same ID to retrieve its recorded progress. A `stopped` reply records the steps reached and their dispatch evidence. If a step may have been sent, including a replayed `pending_step`, check its application outcome before continuing with a new ID for the remaining actions. Use a fresh observation for current references or frames after replay.
 
 The eight-second final window wait is configurable for a cold launch. For example, set `wait_for_timeout_ms: 15000` alongside `wait_for` to allow up to 15 seconds. The panel returns as soon as it verifies the focused window. The allowed range is 1–20000 ms. A timeout preserves completed input steps in the receipt.
+
+A mid-sequence `wait` also accepts `timeout_ms` in the same range and defaults to eight seconds. If `supports_workflow_control_wait` is true, add `control` with an exact name and optional role. This waits for one visible, enabled match in the declared window. Pick a control distinctive to the intended new state. Missing or disabled controls keep the wait pending. Ambiguity or unavailable verification stops the batch. Use a fresh target reference or a named click to operate a particular field or control.
+
+```json
+{"op":"wait","window":{"title_contains":"Export report"},"control":{"name":"Export","role":"button"},"timeout_ms":5000}
+```
+
+Completed step receipts and the final `wait_for` report `elapsed_ms`. A fresh reply reports `observation_elapsed_ms` when it runs a trailing observation. These times distinguish input, readiness checks and observation within the request. Time between requests is measured by the client.
 
 When a sequence ends on verified keyboard focus, a fresh successful reply can include `keyboard_frame_id` alongside `session_id`. This also applies when `wait_for` found the intended window. If the next decision needs one keyboard action there, pass that token as its `frame_id`. An expired token or changed focus needs fresh evidence. A window match alone does not identify a particular text field. For field-specific input, verify the intended field. A trailing observation supplies its own evidence; a replay supplies only recorded outcomes.
 

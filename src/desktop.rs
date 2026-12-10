@@ -49,7 +49,7 @@ pub(crate) use ui::run;
 
 const MISSING_PROVIDER_GUIDANCE: &str = "Accessibility is unavailable in this focused app. Use inspect_desktop for windows and panel controls when supported. For a target inside this app that needs pixels, use the current valid screenshot or capture one. Recheck accessibility after focus or provider readiness changes.";
 pub(crate) const NAMED_CONTROL_GUIDANCE: &str = "Use click_accessible or a desktop_steps click for a known control. For unfamiliar or duplicate controls use inspect_window and its references. For windows and panel items use inspect_desktop. Screenshot fallback applies to targets you cannot resolve semantically. Reuse an existing valid frame for a visible pixel target, or capture one if you need current pixels.";
-pub(crate) const FALLBACK_GUIDANCE: &str = "Use pixels while the target needs visual evidence. For the next accessible target, reuse a valid reference or exact label. Inspect an unfamiliar window with inspect_window. If its provider is unavailable, try inspection again when focus or readiness changes. Group the next known actions with desktop_steps when supported.";
+pub(crate) const FALLBACK_GUIDANCE: &str = "Use pixels while the target needs visual evidence. For the next accessible target, reuse a valid reference or exact label. Inspect an unfamiliar window with inspect_window. If its provider is unavailable, try inspection again when focus or readiness changes. Group the next known actions with desktop_steps when supported. Include a wait step and known follow-up actions when a gesture opens an identified window or dialog.";
 
 // Executing the procfs reference keeps helpers on the running panel's build even
 // when a package upgrade has unlinked the file named by std::env::current_exe.
@@ -788,6 +788,7 @@ impl Controller {
             "supports_expected_focus": supports_accessibility_controls && control_granted,
             "supports_keyboard_shortcuts": state.keyboard_scope() != "unavailable",
             "supports_workflow_v1": supports_accessibility_controls && control_granted,
+            "supports_workflow_control_wait": supports_accessibility_controls && control_granted,
             "supports_document_inspection": supports_accessibility_controls,
             "supports_status_match": supports_accessibility_controls,
             "supports_screen_text_location": live && perception::screen_text_available(),
@@ -814,11 +815,18 @@ impl Controller {
         self.add_control_status(&state, &mut data);
         if live {
             data["emulate_human_navigation"] = json!(emulate_human_navigation);
-            data["navigation_guidance"] = json!(if emulate_human_navigation {
+            let guidance = if emulate_human_navigation {
                 "Use visible controls and ordinary interactions for this task: click, scroll, drag, use menus and keyboard shortcuts. For a browser copy task, select the text and use Copy. Avoid scripting around an ordinary UI task. Use editing or command tools when the user asks for that work. If the needed interaction is unavailable, explain the blocker."
             } else {
                 "Choose an efficient route that follows the user's instructions and current permissions. Honor any method the user requested."
-            });
+            };
+            data["navigation_guidance"] = if supports_accessibility_controls && control_granted {
+                json!(format!(
+                    "{guidance} Use desktop_steps to keep known actions together, including across verified window changes. Observe again when the next decision needs new evidence."
+                ))
+            } else {
+                json!(guidance)
+            };
         }
         if control_granted {
             data["input_pace"] = json!(state.input_pace);
@@ -1144,8 +1152,15 @@ impl Controller {
             };
             return bridge::write(socket, &self.status_with_readiness(observed)).await;
         }
-        if let Request::FocusContext { session_id, window } = request {
-            return self.serve_focus_context(socket, &session_id, &window).await;
+        if let Request::FocusContext {
+            session_id,
+            window,
+            control,
+        } = request
+        {
+            return self
+                .serve_focus_context(socket, &session_id, &window, control.as_ref())
+                .await;
         }
         let Some((session, mut lease)) = self.observe() else {
             if let Request::Input(action) = &request {
