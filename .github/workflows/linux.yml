@@ -20,6 +20,7 @@ on:
       - scripts/test-linux-install.sh
       - scripts/test-installed-panel.py
       - macos/third-party/OLLAMA_LICENSE
+      - scripts/perception_worker.py
       - src/**
       - tests/**
   push:
@@ -43,7 +44,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libclang-dev libgtk-4-dev \
             libpipewire-0.3-dev libspa-0.2-dev librsvg2-common python3-gi gir1.2-gtk-3.0 \
-            xvfb xauth tigervnc-standalone-server at-spi2-core x11-utils x11-xkb-utils x11-xserver-utils
+            xvfb xauth tigervnc-standalone-server at-spi2-core x11-utils x11-xkb-utils x11-xserver-utils \
+            tesseract-ocr tesseract-ocr-eng
       - name: Test X11 monitor selection
         run: python3 scripts/test_capture_x11.py
       - name: Update stable Rust
@@ -89,13 +91,13 @@ jobs:
             cargo +stable test --locked --features desktop wayland::startup_tests:: -- --ignored
             cargo +stable test --locked --features desktop stalled_login_property -- --ignored
           '
-      - name: Test X11 accessibility on a private bus and virtual display
+      - name: Test X11 accessibility and scoped OCR on a private virtual display
         run: |
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           export GSETTINGS_BACKEND=memory
           dbus-run-session -- xvfb-run -a -s '-screen 0 800x600x24 -nolisten tcp' bash -eu -c '
             export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
-            cargo +stable test --locked --features desktop atspi_reads_only_visible_named_controls_on_virtual_display -- --ignored
+            MAGIC_CONCH_TEST_SCOPED_OCR=1 cargo +stable test --locked --features desktop atspi_reads_only_visible_named_controls_on_virtual_display -- --ignored
             cargo +stable test --locked --features desktop desktop_accessibility_button_explains_handoff -- --ignored
             cargo +stable test --locked --features desktop client_setup_copies_both_commands_on_virtual_display -- --ignored
             cargo +stable test --locked --features desktop accessibility_poll_sleeps_off_page_and_refreshes_when_shown -- --ignored

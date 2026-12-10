@@ -1654,6 +1654,7 @@ mod tests {
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkX11", "3.0")
+gi.require_version("Atk", "1.0")
 from gi.repository import Atk, GdkX11, GLib, Gtk
 import os
 import sys
