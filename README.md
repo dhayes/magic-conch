@@ -54,7 +54,7 @@ Linux Desktop MCP uses local stdio and a user-private Unix socket. The client ca
 - [MCP tool reference](docs/tool-reference.md) covers capability checks, accessibility, workflow steps, live input and the headless fixture.
 - [Development](docs/development.md), [contributing](CONTRIBUTING.md), [acceptance](docs/acceptance.md), and the [roadmap](ROADMAP.md) cover builds, tests and platform qualification.
 - [macOS development preview](docs/macos.md) covers the separate native panel and permission flow.
-- [Bug and feedback forms](https://github.com/dhayes/linux-desktop-mcp/issues/new/choose) are for ordinary issues. Use the [security policy](SECURITY.md) for a suspected vulnerability.
+- [Bug and feedback forms](https://github.com/dhayes/magic-conch/issues/new/choose) are for ordinary issues. Use the [security policy](SECURITY.md) for a suspected vulnerability.
 
 The headless fixture returns this synthetic test editor as a 480 × 300 PNG over MCP.
 

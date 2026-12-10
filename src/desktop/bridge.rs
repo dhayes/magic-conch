@@ -75,7 +75,6 @@ pub(crate) enum Request {
         exact: Option<crate::observation::ControlQuery>,
     },
     AccessibilityControl(crate::observation::ControlQuery),
-    AccessibilityImageResult(crate::observation::ImageResultQuery),
     Input(Action),
     // Old panels have different consent and target guarantees.
     InputV2(Action),
@@ -94,9 +93,7 @@ impl Request {
             Self::InspectDesktop { .. } => "inspect_desktop",
             Self::FocusContext { .. } => "X11 workflow focus",
             Self::InspectWindow { .. } => "inspect_window",
-            Self::AccessibilityControl(_) | Self::AccessibilityImageResult(_) => {
-                "accessibility lookup"
-            }
+            Self::AccessibilityControl(_) => "accessibility lookup",
             Self::LocateVisual(_) | Self::FocusedDescription(_) | Self::Description => {
                 "describe_screen"
             }
@@ -472,6 +469,55 @@ async fn input_exchange(
 #[cfg(test)]
 static TEST_CONNECTION: std::sync::Mutex<Option<UnixStream>> = std::sync::Mutex::new(None);
 
+#[cfg(test)]
+tokio::task_local! {
+    static SCRIPTED_CONNECTIONS: std::cell::RefCell<std::collections::VecDeque<UnixStream>>;
+}
+
+/// Run one workflow future against a panel that checks each length-prefixed request in order.
+#[cfg(test)]
+pub(super) async fn with_scripted_panel<T>(
+    exchanges: Vec<(serde_json::Value, CallToolResult)>,
+    client: impl Future<Output = T>,
+) -> T {
+    assert!(
+        exchanges.len() <= 64,
+        "panel script exceeds its socket budget"
+    );
+    let mut connections = std::collections::VecDeque::new();
+    let mut replies = Vec::new();
+    for (request, reply) in exchanges {
+        let (client, panel) = UnixStream::pair().unwrap();
+        connections.push_back(client);
+        replies.push((panel, request, reply));
+    }
+
+    let serve = async {
+        for (mut panel, expected, reply) in replies {
+            let request: serde_json::Value = receive_message(&mut panel).await.unwrap();
+            assert_eq!(request, expected, "unexpected panel request");
+            write(&mut panel, &reply).await.unwrap();
+        }
+    };
+    let check_client = async {
+        let result = client.await;
+        SCRIPTED_CONNECTIONS.with(|connections| {
+            assert!(
+                connections.borrow().is_empty(),
+                "workflow skipped a panel request"
+            );
+        });
+        result
+    };
+    let run = SCRIPTED_CONNECTIONS.scope(std::cell::RefCell::new(connections), async {
+        let (result, ()) = tokio::join!(check_client, serve);
+        result
+    });
+    timeout(HANDSHAKE_TIMEOUT, run)
+        .await
+        .expect("scripted panel timed out")
+}
+
 pub(crate) async fn status() -> CallToolResult {
     read_status(false).await
 }
@@ -574,6 +620,15 @@ impl std::fmt::Display for PanelAbsent {
 impl std::error::Error for PanelAbsent {}
 
 pub(super) async fn connect() -> Result<UnixStream> {
+    #[cfg(test)]
+    if let Ok(socket) = SCRIPTED_CONNECTIONS.try_with(|connections| {
+        connections
+            .borrow_mut()
+            .pop_front()
+            .expect("workflow opened an extra panel connection")
+    }) {
+        return Ok(socket);
+    }
     #[cfg(test)]
     if let Some(socket) = TEST_CONNECTION.lock().unwrap().take() {
         return Ok(socket);
@@ -682,7 +737,8 @@ pub(super) mod tests {
             let (client, mut panel) = UnixStream::pair()?;
             let serve = async {
                 let request = receive_message(&mut panel).await?;
-                controller.respond(request, &mut panel).await
+                // Keep the full request router out of the round-trip future's stack frame.
+                Box::pin(controller.respond(request, &mut panel)).await
             };
             let mut submitted = false;
             let call = exchange(request, std::future::ready(Ok(client)), &mut submitted);
@@ -698,6 +754,33 @@ pub(super) mod tests {
             "isolated display",
         );
         controller.activity(grant.generation, "idle");
+        let status = round_trip(&controller, Request::Status)
+            .await?
+            .structured_content
+            .unwrap();
+        assert_eq!(status["emulate_human_navigation"], true);
+        assert!(
+            status["navigation_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("visible controls")
+        );
+        controller
+            .model
+            .lock()
+            .unwrap()
+            .set_emulate_human_navigation(false);
+        let updated = round_trip(&controller, Request::Status)
+            .await?
+            .structured_content
+            .unwrap();
+        assert_eq!(updated["emulate_human_navigation"], false);
+        assert_ne!(
+            updated["navigation_guidance"],
+            status["navigation_guidance"]
+        );
+        assert_eq!(updated["control_revision"], status["control_revision"]);
+        assert_eq!(updated["session_id"], status["session_id"]);
         let screenshot = round_trip(&controller, Request::Screenshot).await?;
         assert_ne!(screenshot.is_error, Some(true));
         let metadata: serde_json::Value =

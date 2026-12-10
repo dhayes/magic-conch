@@ -19,15 +19,15 @@ use crate::{
 
 #[cfg(test)]
 mod browser_tests;
-mod image_results;
 mod inspection;
 
-pub(super) use inspection::{ElementRef, Inspection, inspect, resolve_element, unique_reference};
+pub(super) use inspection::{
+    ElementRef, InspectedNode, Inspection, ambiguity_candidates, inspect, resolve_element,
+    unique_reference,
+};
 
 mod shell;
 pub(super) use shell::{ShellRef, inspect_shell, resolve_shell};
-
-pub(super) use image_results::image_result;
 
 const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
 const COMPONENT: &str = "org.a11y.atspi.Component";
@@ -82,10 +82,9 @@ const BUS_ERROR: &str = "Accessibility data is unavailable.";
 const TREE_ERROR: &str = "The controls in the focused window could not be read reliably.";
 const APP_ERROR: &str = "The focused app has not registered with desktop accessibility (AT-SPI). Use a screenshot for this window.";
 const DISABLED_ERROR: &str = "Desktop accessibility (AT-SPI) is turned off and the focused app has not registered. Use a screenshot or enable desktop accessibility and retry with the app focused.";
-pub(super) const ICON_GEOMETRY_GUIDANCE: &str = "The icon view does not expose verifiable positions for all its items. Switch the app to list view and inspect again, or use a screenshot to select an icon.";
+pub(super) const ICON_GEOMETRY_GUIDANCE: &str = "The icon view does not expose verifiable positions for all its items. Use a screenshot to select an icon, or switch to a list view if the app offers one and inspect again.";
 const SCOPE_ERROR: &str = "The focused window could not be identified in accessibility data.";
 const INCOMPLETE_TREE: &str = "The focused window contains controls from another accessibility process. A complete lookup is unavailable.";
-const LIMIT_ERROR: &str = "The accessibility lookup exceeded its search limit.";
 
 type ObjectRef = (String, OwnedObjectPath);
 type LookupResult<T> = Result<T, &'static str>;
@@ -230,7 +229,6 @@ pub(super) async fn enable_desktop() -> LookupResult<()> {
 pub(super) struct MatchedControl {
     pub(super) control: AccessibleControl,
     identity: ControlIdentity,
-    preceding: Vec<(OwnedObjectPath, Region)>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -238,18 +236,11 @@ struct ControlIdentity {
     application: String,
     window: OwnedObjectPath,
     node: OwnedObjectPath,
-    thumbnail: Option<OwnedObjectPath>,
 }
 
 impl MatchedControl {
     pub(super) fn same_target(&self, other: &Self) -> bool {
-        self.identity == other.identity
-            && self.control == other.control
-            && self.preceding == other.preceding
-    }
-
-    pub(super) fn verification_bounds(&self) -> impl Iterator<Item = Region> + '_ {
-        std::iter::once(self.control.bounds).chain(self.preceding.iter().map(|(_, bounds)| *bounds))
+        self.identity == other.identity && self.control == other.control
     }
 
     #[cfg(test)]
@@ -260,9 +251,7 @@ impl MatchedControl {
                 application: ":1.1".to_owned(),
                 window: OwnedObjectPath::try_from("/fixture/window").unwrap(),
                 node: OwnedObjectPath::try_from(object).unwrap(),
-                thumbnail: None,
             },
-            preceding: Vec::new(),
         }
     }
 }
@@ -441,9 +430,7 @@ impl Tree {
                 application: self.application.clone(),
                 window: window.clone(),
                 node,
-                thumbnail: None,
             },
-            preceding: Vec::new(),
         }
     }
 

@@ -38,7 +38,7 @@ use crate::{
         AccessibleClickTarget, Action, FrameTarget, InputPace, InputPlan, PointerContext,
         ReferenceUse,
     },
-    observation::{AccessibleControl, ControlQuery, ControlState, ImageResultQuery},
+    observation::{AccessibleControl, ControlQuery, ControlState},
     verification::click::{InputDispatch, Verification},
     wayland::{CaptureInfo, FrameGeometry, Sharing},
     x11,
@@ -106,7 +106,11 @@ pub(crate) async fn preview_without_model(
 fn scrub_monitor_status(result: &mut CallToolResult) {
     // Older panels included implementation details in status.
     if let Some(fields) = &mut result.structured_content {
-        let mut changed = false;
+        let mut changed = fields.as_object_mut().is_some_and(|object| {
+            object
+                .remove("supports_accessibility_image_results")
+                .is_some()
+        });
         if let Some(protocol) = fields
             .as_object_mut()
             .and_then(|object| object.remove("window_protocol_v1"))
@@ -331,6 +335,8 @@ enum Phase {
 }
 
 enum Session {
+    #[cfg(test)]
+    ViewOnlyFixture,
     Wayland(Arc<Sharing>),
     X11(Arc<x11::Sharing>),
 }
@@ -349,6 +355,8 @@ impl Session {
         match self {
             Self::Wayland(sharing) => sharing.control_enabled(),
             Self::X11(sharing) => sharing.control_enabled(),
+            #[cfg(test)]
+            Self::ViewOnlyFixture => false,
         }
     }
 
@@ -356,6 +364,8 @@ impl Session {
         match self {
             Self::Wayland(sharing) => sharing.frame().await,
             Self::X11(sharing) => sharing.frame(purpose).await,
+            #[cfg(test)]
+            Self::ViewOnlyFixture => bail!("Status fixture has no capture source"),
         }
         .context("Could not capture the shared display. Check desktop_status and request a fresh screenshot.")
     }
@@ -373,7 +383,7 @@ struct ModelSetup {
     state: ModelState,
     runtime: Option<Model>,
     active: Option<crate::ollama::Ollama>,
-    last_working: VisionModel,
+    preferences: Preferences,
     preference_updates: Option<watch::Sender<(u64, Preferences)>>,
     persistence_error: Option<String>,
 }
@@ -432,6 +442,7 @@ impl std::error::Error for ClickResultCheckFailed {}
 struct AccessibleTargetFailure {
     status: &'static str,
     reason: String,
+    candidates: Vec<serde_json::Value>,
 }
 
 impl AccessibleTargetFailure {
@@ -439,6 +450,7 @@ impl AccessibleTargetFailure {
         Self {
             status,
             reason: reason.into(),
+            candidates: Vec::new(),
         }
     }
 
@@ -447,7 +459,7 @@ impl AccessibleTargetFailure {
     }
 
     fn click_result(&self) -> CallToolResult {
-        CallToolResult::structured_error(json!({
+        let mut data = json!({
             "status": self.status,
             "source": "accessibility",
             "reason": self.reason,
@@ -464,7 +476,14 @@ impl AccessibleTargetFailure {
                 _ => "Inspect the focused window again and identify the intended control.",
             },
             "observe_before_retry": false,
-        }))
+        });
+        if !self.candidates.is_empty() {
+            data["candidates"] = json!(self.candidates);
+            data["next_action"] = json!(
+                "Choose an enabled candidate only if its group and control identify the intended target. Pass its ref as target_ref to click_accessible. If still ambiguous, inspect the window or ask the user."
+            );
+        }
+        CallToolResult::structured_error(data)
     }
 }
 
@@ -595,7 +614,7 @@ impl Controller {
                 state: ModelState::Disabled,
                 runtime: None,
                 active: None,
-                last_working: VisionModel::default(),
+                preferences: Preferences::default(),
                 preference_updates: None,
                 persistence_error: None,
             }),
@@ -723,11 +742,12 @@ impl Controller {
         &self,
         observed: Option<(ReadinessObservation, Readiness)>,
     ) -> CallToolResult {
-        let (descriptions_enabled, model_available) = {
+        let (descriptions_enabled, model_available, emulate_human_navigation) = {
             let model = self.model.lock().unwrap();
             (
                 !matches!(model.state, ModelState::Disabled),
                 model.active.is_some(),
+                model.preferences.emulate_human_navigation,
             )
         };
         let state = self.state.lock().unwrap();
@@ -785,12 +805,19 @@ impl Controller {
             "supports_accessibility_controls": supports_accessibility_controls,
             "supports_accessibility_readiness": supports_accessibility_controls,
             "accessibility_readiness": {"status": readiness, "message": readiness.message()},
-            "supports_accessibility_image_results": supports_accessibility_controls,
             "supports_accessible_click": supports_accessibility_controls,
             "supports_click_verification": supports_accessibility_controls,
             "supports_paced_click_verification": supports_accessibility_controls,
         });
         self.add_control_status(&state, &mut data);
+        if live {
+            data["emulate_human_navigation"] = json!(emulate_human_navigation);
+            data["navigation_guidance"] = json!(if emulate_human_navigation {
+                "Use visible controls and ordinary interactions for this task: click, scroll, drag, use menus and keyboard shortcuts. For a browser copy task, select the text and use Copy. Avoid scripting around an ordinary UI task. Use editing or command tools when the user asks for that work. If the needed interaction is unavailable, explain the blocker."
+            } else {
+                "Choose an efficient route that follows the user's instructions and current permissions. Honor any method the user requested."
+            });
+        }
         if control_granted {
             data["input_pace"] = json!(state.input_pace);
         }
@@ -945,6 +972,8 @@ impl Controller {
         }
         state.needs_observation = control;
         let access = match &session {
+            #[cfg(test)]
+            Session::ViewOnlyFixture => "view only",
             _ if !control => "view only",
             Session::Wayland(sharing) if !sharing.keyboard_enabled() => "pointer control",
             Session::Wayland(_) => "pointer control and keyboard on any display",
@@ -1082,14 +1111,23 @@ impl Controller {
                     .map(|v| &v["control_state"])
                     != Some(&json!("user_active"))
                 {
+                    // Mark ready replies so the benchmark can distinguish a zero wait
+                    // from an uninstrumented panel or an incomplete trace.
+                    drop(diagnostics::Span::begin("control already available"));
                     return bridge::write(socket, &status).await;
                 }
-                tokio::select! {
-                    biased;
-                    _ = socket.read_u8() => return Ok(()),
-                    _ = session.changed() => return bridge::write(socket, &tool_error("Sharing session ended")).await,
-                    _ = &mut deadline => return bridge::write(socket, &self.status()).await,
-                    _ = revision.changed() => (),
+                let reply = {
+                    let _wait = diagnostics::Span::begin("local control handoff wait");
+                    tokio::select! {
+                        biased;
+                        _ = socket.read_u8() => return Ok(()),
+                        _ = session.changed() => Some(tool_error("Sharing session ended")),
+                        _ = &mut deadline => Some(self.status()),
+                        _ = revision.changed() => None,
+                    }
+                };
+                if let Some(reply) = reply {
+                    return bridge::write(socket, &reply).await;
                 }
             }
         }
@@ -1129,6 +1167,10 @@ impl Controller {
                         | Action::MoveAndClick(_)
                         | Action::MoveAndClickVerified(_)
                 );
+            let offer_candidates = action
+                .accessible_click()
+                .is_some_and(|click| click.control.is_some() && click.window_frame_id.is_none());
+            let candidate_lifetime = offer_candidates.then(|| self.control_revision.subscribe());
             let evidence_lifetime = (action.expected_result().is_some()
                 || action.expected_focus_ref().is_some()
                 || action
@@ -1136,12 +1178,14 @@ impl Controller {
                     .is_some_and(|c| c.transition.is_some()))
             .then(|| (lease.current.clone(), self.control_revision.subscribe()));
             let input_socket = &mut *socket;
-            let recovery_lease = lease.clone();
+            let mut recovery_lease = lease.clone();
             let mut recovery = None;
             let recovery_slot = recovery_enabled.then_some(&mut recovery);
             let response = self
                 .run_input_request(action, lease, move |action, lease| async move {
                     match session.as_ref() {
+                        #[cfg(test)]
+                        Session::ViewOnlyFixture => tool_error("Status fixture has no input grant"),
                         Session::Wayland(sharing) => {
                             self.input_action(
                                 action,
@@ -1172,6 +1216,7 @@ impl Controller {
                                         &session_id,
                                         target,
                                         pointer_arrived,
+                                        offer_candidates && !pointer_arrived,
                                     )
                                 },
                                 recovery_slot,
@@ -1230,6 +1275,29 @@ impl Controller {
                 if data.get("next_action").is_none() {
                     data["next_action"] = json!("Observe the current focus before continuing.");
                 }
+            }
+            if let Some(mut control) = candidate_lifetime
+                && data.get("candidates").is_some()
+            {
+                if !control.has_changed().unwrap_or(true)
+                    && self.state.lock().unwrap().session_id == requested_session
+                {
+                    return recovery_lease
+                        .deliver_observation_until(
+                            socket,
+                            std::future::ready(Ok(CallToolResult::structured_error(data))),
+                            async {
+                                let _ = control.changed().await;
+                            },
+                        )
+                        .await
+                        .map(|_| ());
+                }
+                data.as_object_mut().unwrap().remove("candidates");
+                data["next_action"] = json!(
+                    "Check desktop_status and inspect the current focused window before choosing a control."
+                );
+                self.add_input_control_guidance(&requested_session, &mut data);
             }
             if let Some(recovery) = recovery {
                 if named_click_retry && data["input_dispatch"] == "not_dispatched" {
@@ -1358,9 +1426,6 @@ impl Controller {
                         Request::AccessibilityControl(query) => {
                             Ok(self.find_control(&session, &session_id, query).await)
                         }
-                        Request::AccessibilityImageResult(query) => {
-                            Ok(self.find_image_result(&session, &session_id, query).await)
-                        }
                         _ => self.describe_live(capture(), &session_id, None).await,
                     }
                 },
@@ -1417,79 +1482,21 @@ impl Controller {
         sharing: &x11::Sharing,
         query: &ControlQuery,
     ) -> Result<ControlObservation, String> {
-        Self::lookup_accessible_matches(
-            sharing,
-            &AccessibleClickTarget::Control(query.clone()),
-            false,
-        )
-        .await
-        .map(|(scope, controls)| ControlObservation {
-            window: (&scope).into(),
-            controls: controls
-                .into_iter()
-                .map(|matched| matched.control)
-                .collect(),
-        })
-        .map_err(|failure| failure.reason)
-    }
-
-    async fn find_image_result(
-        &self,
-        session: &Session,
-        session_id: &str,
-        query: ImageResultQuery,
-    ) -> CallToolResult {
-        use crate::observation::accessibility_unavailable;
-        if let Err(reason) = query.validate() {
-            return tool_error(reason);
-        }
-        let Session::X11(sharing) = session else {
-            return accessibility_unavailable(
-                "Image result lookup is unavailable in this session. Use screenshot.",
-            );
-        };
-        let Ok(_permit) = self.desktop_slot.try_acquire() else {
-            return accessibility_unavailable("Another desktop operation is in progress.");
-        };
-        let input_revision = self.state.lock().unwrap().input_revision;
-        let started = std::time::Instant::now();
-        let ordinal = query.ordinal;
-        let result = Self::lookup_accessible_matches(
-            sharing,
-            &AccessibleClickTarget::ImageResult(query),
-            false,
-        )
-        .await;
-        let state = self.state.lock().unwrap();
-        if state.session_id != session_id || state.input_revision != input_revision {
-            return accessibility_unavailable("The desktop changed during the lookup.");
-        }
-        drop(state);
-        let matched = match result {
-            Ok((_, mut controls)) if controls.len() == 1 => controls.remove(0),
-            Ok(_) => return accessibility_unavailable("The image result could not be verified."),
-            Err(failure) => {
-                return CallToolResult::structured(json!({
-                    "status": failure.status,
-                    "source": "accessibility",
-                    "reason": failure.reason,
-                }));
-            }
-        };
-        CallToolResult::structured(json!({
-            "status": "matched",
-            "source": "accessibility",
-            "session_id": session_id,
-            "ordinal": ordinal,
-            "control": matched.control,
-            "coverage": {"scope":"focused_shared_window"},
-            "timing_ms": {"lookup": started.elapsed().as_millis()},
-        }))
+        Self::lookup_accessible_matches(sharing, query, false)
+            .await
+            .map(|(scope, controls)| ControlObservation {
+                window: (&scope).into(),
+                controls: controls
+                    .into_iter()
+                    .map(|matched| matched.control)
+                    .collect(),
+            })
+            .map_err(|failure| failure.reason)
     }
 
     async fn lookup_accessible_matches(
         sharing: &x11::Sharing,
-        target: &AccessibleClickTarget,
+        query: &ControlQuery,
         for_click: bool,
     ) -> Result<(x11::AccessibilityScope, Vec<MatchedControl>), AccessibleTargetFailure> {
         let lookup = async {
@@ -1498,29 +1505,12 @@ impl Controller {
                     "Unable to verify the focused window on the shared display.",
                 )
             })?;
-            let controls = match target {
-                AccessibleClickTarget::Reference(..) => {
-                    return Err(AccessibleTargetFailure::new(
-                        "stale_ref",
-                        "Use the current reference resolver.",
-                    ));
-                }
-                AccessibleClickTarget::Control(query) => {
-                    accessibility::lookup(&scope, query, for_click)
-                        .await
-                        .map_err(AccessibleTargetFailure::unavailable)?
-                }
-                AccessibleClickTarget::ImageResult(query) => vec![
-                    accessibility::image_result(&scope, query, for_click)
-                        .await
-                        .map_err(|failure| {
-                            AccessibleTargetFailure::new(failure.status, failure.reason)
-                        })?,
-                ],
-            };
+            let controls = accessibility::lookup(&scope, query, for_click)
+                .await
+                .map_err(AccessibleTargetFailure::unavailable)?;
             let bounds: Vec<_> = controls
                 .iter()
-                .flat_map(MatchedControl::verification_bounds)
+                .map(|matched| matched.control.bounds)
                 .collect();
             sharing
                 .recheck_accessibility_scope(&scope, &bounds)
@@ -1543,13 +1533,17 @@ impl Controller {
         session_id: &str,
         target: AccessibleClickTarget,
         pointer_arrived: bool,
+        offer_candidates: bool,
     ) -> Result<AccessibleTarget, AccessibleTargetFailure> {
-        if let AccessibleClickTarget::Reference(token, usage) = target {
-            return self
-                .resolve_reference(sharing, session_id, &token, usage, pointer_arrived)
-                .await;
-        }
-        let (scope, mut controls) = Self::lookup_accessible_matches(sharing, &target, true).await?;
+        let query = match target {
+            AccessibleClickTarget::Reference(token, usage) => {
+                return self
+                    .resolve_reference(sharing, session_id, &token, usage, pointer_arrived)
+                    .await;
+            }
+            AccessibleClickTarget::Control(query) => query,
+        };
+        let (scope, mut controls) = Self::lookup_accessible_matches(sharing, &query, true).await?;
         let matched = match controls.len() {
             0 => {
                 return Err(AccessibleTargetFailure::new(
@@ -1559,10 +1553,25 @@ impl Controller {
             }
             1 => controls.remove(0),
             _ => {
-                return Err(AccessibleTargetFailure::new(
+                let mut failure = AccessibleTargetFailure::new(
                     "ambiguous",
                     "More than one visible control matches the request.",
-                ));
+                );
+                if offer_candidates
+                    && let Some(nodes) =
+                        accessibility::ambiguity_candidates(sharing, &scope, &controls).await
+                {
+                    let mut state = self.state.lock().unwrap();
+                    if state.session_id == session_id
+                        && !state.local_active
+                        && matches!(&state.phase, Phase::Live(session) if session.control_enabled())
+                    {
+                        failure.candidates = state
+                            .references
+                            .register_nodes(nodes, std::time::Instant::now());
+                    }
+                }
+                return Err(failure);
             }
         };
         if matched.control.state == ControlState::Disabled {
@@ -2789,7 +2798,7 @@ impl Controller {
         Self::preload_model(&candidate).await?;
         let mut setup = self.model.lock().unwrap();
         ensure!(setup.generation == generation, "Model settings changed");
-        setup.last_working = model;
+        setup.preferences.model = model;
         setup.queue_preferences(true);
         setup.active = Some(candidate);
         setup.state = ModelState::Ready;
@@ -3097,6 +3106,22 @@ fn login_monitor_reason(result: Result<()>) -> String {
 mod tests {
     use super::*;
     use crate::input::{Drag, DragPoint, Event, Point, PointerButton};
+
+    #[test]
+    fn old_panel_status_only_advertises_supported_selectors() {
+        let mut status = CallToolResult::structured(json!({
+            "supports_accessibility_image_results": true,
+            "supports_reference_click": true,
+        }));
+        scrub_monitor_status(&mut status);
+        let expected = json!({"supports_reference_click": true});
+        assert_eq!(status.structured_content.as_ref(), Some(&expected));
+        let text = &status.content[0].as_text().unwrap().text;
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(text).unwrap(),
+            expected
+        );
+    }
 
     #[tokio::test]
     async fn helpers_keep_the_running_image_after_package_replacement() {
@@ -4129,6 +4154,46 @@ mod tests {
     }
 
     #[test]
+    fn live_navigation_preference_changes_guidance_and_preserves_the_grant() {
+        let controller = Controller::new();
+        let lease = controller.begin(InputPace::Immediate).unwrap();
+        controller.publish_sharing(lease.generation, Session::ViewOnlyFixture, "test display");
+        let before = controller.status().structured_content.unwrap();
+        assert_eq!(before["status"], "sharing");
+        assert_eq!(before["control_state"], "view_only");
+        assert_eq!(before["emulate_human_navigation"], true);
+        assert!(
+            before["navigation_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("visible controls")
+        );
+
+        controller
+            .model
+            .lock()
+            .unwrap()
+            .set_emulate_human_navigation(false);
+        let after = controller.status().structured_content.unwrap();
+        assert_eq!(after["emulate_human_navigation"], false);
+        assert!(
+            after["navigation_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("efficient route")
+        );
+        for field in [
+            "session_id",
+            "control_enabled",
+            "control_state",
+            "control_revision",
+            "supports_drag",
+        ] {
+            assert_eq!(before[field], after[field], "{field}");
+        }
+    }
+
+    #[test]
     fn verified_model_envelope_cannot_be_dispatched_by_legacy_panel() {
         #[allow(dead_code)]
         #[derive(serde::Deserialize)]
@@ -4673,13 +4738,10 @@ mod tests {
                 transition: None,
                 window_frame_id: None,
                 session_id: lease.session_id.clone(),
-                control: (pace != InputPace::Slow).then(|| ControlQuery {
+                _image_result: (),
+                control: Some(ControlQuery {
                     name: "Preview".into(),
                     role: Some("button".into()),
-                }),
-                image_result: (pace == InputPace::Slow).then_some(ImageResultQuery {
-                    ordinal: 3,
-                    collection_name: None,
                 }),
                 expected_result: (pace == InputPace::Slow).then(|| {
                     crate::verification::click::ExpectedResult {
@@ -4743,9 +4805,6 @@ mod tests {
                             AccessibleClickTarget::Reference(..) => panic!("unexpected reference"),
                             AccessibleClickTarget::Control(query) => {
                                 assert_eq!(query.name, "Preview")
-                            }
-                            AccessibleClickTarget::ImageResult(query) => {
-                                assert_eq!(query.ordinal, 3)
                             }
                         }
                         let events = app.events.lock().unwrap();
@@ -4822,7 +4881,7 @@ mod tests {
                     role: Some("button".into()),
                 }),
                 window_frame_id: Some(token),
-                image_result: None,
+                _image_result: (),
                 target_ref: None,
                 transition: None,
                 expected_result: None,
@@ -4877,7 +4936,11 @@ mod tests {
     async fn accessible_click_does_not_activate_a_replacement_or_ambiguous_target() {
         use crate::input::{AccessibleClick, Event};
 
-        for initial_ambiguity in [true, false] {
+        for (initial_ambiguity, choices_verified) in [(true, false), (true, true), (false, false)] {
+            let candidates = vec![
+                json!({"ref":"work", "groups":["Work"]}),
+                json!({"ref":"personal", "groups":["Personal"]}),
+            ];
             let (controller, session_id) = open_test_session();
             let generation = controller.state.lock().unwrap().generation;
             let request = Action::ClickAccessible(AccessibleClick {
@@ -4890,7 +4953,7 @@ mod tests {
                     name: "Preview".into(),
                     role: Some("button".into()),
                 }),
-                image_result: None,
+                _image_result: (),
                 expected_result: None,
             });
             let lease = Lease {
@@ -4921,10 +4984,12 @@ mod tests {
                     |_, pointer_arrived| {
                         std::future::ready(if initial_ambiguity {
                             assert!(!pointer_arrived);
-                            Err(AccessibleTargetFailure::new(
-                                "ambiguous",
-                                "Multiple matches",
-                            ))
+                            let mut failure =
+                                AccessibleTargetFailure::new("ambiguous", "Multiple matches");
+                            if choices_verified {
+                                failure.candidates = candidates.clone();
+                            }
+                            Err(failure)
                         } else if pointer_arrived {
                             Ok(test_accessible_target("/replacement"))
                         } else {
@@ -4934,7 +4999,19 @@ mod tests {
                     None,
                 )
                 .await;
+            assert_eq!(reply.is_error, Some(true));
             let reply = reply.structured_content.unwrap();
+            if choices_verified {
+                assert_eq!(reply["candidates"], json!(candidates));
+                assert!(
+                    reply["next_action"]
+                        .as_str()
+                        .unwrap()
+                        .contains("target_ref")
+                );
+            } else {
+                assert!(reply.get("candidates").is_none());
+            }
             assert_eq!(
                 reply["status"],
                 if initial_ambiguity {
@@ -5297,8 +5374,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn changed_target_is_rejected_before_any_pointer_event() {
-        for stage in [0, 1] {
+    async fn coordinate_click_checks_its_region_before_and_after_pointer_motion() {
+        let control = crate::verification::Region {
+            x: 20,
+            y: 41,
+            width: 60,
+            height: 18,
+        };
+        for (region, change, first_changed_capture, expected) in [
+            (None, None, 0, "sent"),
+            (None, Some((10, 50)), 0, "rejected_before_dispatch"),
+            (Some(control), Some((10, 50)), 0, "sent"),
+            (Some(control), Some((10, 50)), 1, "sent"),
+            // Inside the enclosing bounds but outside both guarded rectangles.
+            (Some(control), Some((26, 39)), 0, "sent"),
+            (Some(control), Some((26, 39)), 1, "sent"),
+            (Some(control), Some((26, 47)), 0, "rejected_before_dispatch"),
+            (Some(control), Some((26, 47)), 1, "not_activated"),
+            (Some(control), Some((50, 39)), 1, "not_activated"),
+        ] {
             let (controller, session_id) = open_test_session();
             let state = controller.state.lock().unwrap();
             let lease = Lease {
@@ -5309,24 +5403,25 @@ mod tests {
             drop(state);
             let app = SimulatedApp::default();
             let (_peer, mut socket) = UnixStream::pair().unwrap();
-            let (info, mut png) = test_capture().unwrap();
+            let (info, original_png) = test_capture().unwrap();
             let captures = std::cell::Cell::new(0);
             controller.state.lock().unwrap().input_pace = InputPace::Natural;
-            if stage > 0 {
-                let mut image = image::load_from_memory(&png).unwrap().to_rgb8();
-                image.put_pixel(50, 50, image::Rgb([0, 0, 0]));
+            let mut changed_png = original_png.clone();
+            if let Some((x, y)) = change {
+                let mut image = image::load_from_memory(&original_png).unwrap().to_rgb8();
+                image.put_pixel(x, y, image::Rgb([0, 0, 0]));
                 let mut encoded = std::io::Cursor::new(Vec::new());
                 image
                     .write_to(&mut encoded, image::ImageFormat::Png)
                     .unwrap();
-                png = encoded.into_inner();
+                changed_png = encoded.into_inner();
             }
             let click = Action::Click(crate::input::Point {
                 session_id,
                 frame_id: "before-dialog".into(),
                 x: 50,
                 y: 50,
-                verification_region: None,
+                verification_region: region,
             });
             let result = controller
                 .input_action(
@@ -5341,7 +5436,12 @@ mod tests {
                     || {
                         let n = captures.get();
                         captures.set(n + 1);
-                        std::future::ready(Ok((info.clone(), png.clone())))
+                        let frame = if n >= first_changed_capture {
+                            &changed_png
+                        } else {
+                            &original_png
+                        };
+                        std::future::ready(Ok((info.clone(), frame.clone())))
                     },
                     lease,
                     &mut socket,
@@ -5350,20 +5450,42 @@ mod tests {
                 .await
                 .structured_content
                 .unwrap();
-            if stage == 1 {
-                assert_eq!(result["status"], "rejected_before_dispatch");
+            assert_eq!(result["status"], expected, "{result}");
+            if expected == "rejected_before_dispatch" {
                 assert!(
                     result["message"]
                         .as_str()
                         .unwrap()
                         .contains("Target area changed")
                 );
-                assert_eq!(*app.counter.lock().unwrap(), 0);
-            } else {
-                assert_eq!(result["status"], "sent");
-                assert_eq!(*app.counter.lock().unwrap(), 1);
+            } else if expected == "not_activated" {
+                assert_eq!(result["input_dispatch"], "not_dispatched");
+                assert_eq!(result["pointer_motion"], "dispatched");
             }
-            assert_eq!(captures.get(), if stage == 1 { 1 } else { 2 });
+            let expected_clicks = usize::from(expected == "sent");
+            assert_eq!(*app.counter.lock().unwrap(), expected_clicks);
+            let events = app.events.lock().unwrap();
+            let presses = events
+                .iter()
+                .filter(|event| {
+                    matches!(
+                        event,
+                        crate::input::Event::Button(PointerButton::Left, true)
+                    )
+                })
+                .count();
+            assert_eq!(presses, expected_clicks);
+            if expected == "rejected_before_dispatch" {
+                assert!(events.is_empty());
+            }
+            assert_eq!(
+                captures.get(),
+                if expected == "rejected_before_dispatch" {
+                    1
+                } else {
+                    2
+                }
+            );
             assert!(controller.state.lock().unwrap().last_screenshot.is_none());
         }
     }

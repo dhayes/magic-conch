@@ -77,6 +77,30 @@ impl<T> References<T> {
     }
 }
 
+impl References<accessibility::ElementRef> {
+    pub(super) fn register_nodes(
+        &mut self,
+        inspected: Vec<accessibility::InspectedNode>,
+        now: Instant,
+    ) -> Vec<serde_json::Value> {
+        let mut tokens = Vec::new();
+        let mut nodes = Vec::new();
+        let entries = self.begin_batch(inspected.len(), now);
+        for node in inspected {
+            let token = uuid::Uuid::new_v4().to_string();
+            entries.push((token.clone(), node.identity));
+            let mut fields = node.fields;
+            fields["ref"] = json!(token);
+            if let Some(parent) = node.parent.and_then(|index| tokens.get(index)) {
+                fields["parent"] = json!(parent);
+            }
+            tokens.push(token);
+            nodes.push(fields);
+        }
+        nodes
+    }
+}
+
 impl Controller {
     pub(super) async fn inspect_window(
         &self,
@@ -158,7 +182,6 @@ impl Controller {
             )
             .click_result();
         }
-        let mut tokens = Vec::new();
         let mut nodes = Vec::new();
         let now = Instant::now();
         if let Some(token) = request.within_ref.as_deref()
@@ -183,18 +206,7 @@ impl Controller {
             fields["ref"] = json!(token);
             nodes.push(fields);
         } else if !inspection.nodes.is_empty() {
-            let entries = state.references.begin_batch(inspection.nodes.len(), now);
-            for node in inspection.nodes {
-                let token = uuid::Uuid::new_v4().to_string();
-                entries.push((token.clone(), node.identity));
-                let mut fields = node.fields;
-                fields["ref"] = json!(token);
-                if let Some(parent) = node.parent.and_then(|index| tokens.get(index)) {
-                    fields["parent"] = json!(parent);
-                }
-                tokens.push(token);
-                nodes.push(fields);
-            }
+            nodes = state.references.register_nodes(inspection.nodes, now);
         }
         let mut data = json!({"status":"ok","session_id":session_id,"scope":"focused_shared_window","source":"accessibility",
             "coverage":if inspection.partial_reason.is_some() { "partial" } else { "complete" }, "nodes":nodes});

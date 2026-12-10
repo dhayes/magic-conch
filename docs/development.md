@@ -63,7 +63,7 @@ RUSTUP_TOOLCHAIN=1.100.1 bash scripts/build-linux.sh
 
 To also build the optional `linux-desktop-mcp-ollama` companion, install `curl` and `zstd` and run `bash scripts/build-linux.sh --package`. The companion downloads roughly 1.5 GB and checks the archive's SHA-256 before extraction. Both builds print their verified `.deb` paths under `target/linux-dev`. [Ollama release assets](https://github.com/ollama/ollama/releases/expanded_assets/v0.40.17)
 
-The existing Linux build workflow produces development packages for Ubuntu 24.04 on amd64 and arm64. The amd64 development package also targets Mint 22. The developer preview has a narrower Ubuntu 24.04 amd64 Xorg target. Use the historical development artifacts only when you intend to test those builds. [Linux workflow runs](https://github.com/dhayes/linux-desktop-mcp/actions/workflows/linux.yml) · [Preview workflow](../.github/workflows/preview.yml)
+The Linux workflow builds development packages for Ubuntu 24.04 on amd64 and arm64. The amd64 development package also targets Mint 22. Development artifact uploads are restricted to trusted runs in private repositories. Build locally to test the package from this checkout. The developer preview targets Ubuntu 24.04 amd64 on Xorg. [Linux workflow](../.github/workflows/linux.yml) · [Preview workflow](../.github/workflows/preview.yml)
 
 For an existing version that contains `+ollama`, install the companion in its own `apt install` command before upgrading the app so Debian can transfer ownership of the runtime. Later app upgrades leave the companion installed. To reinstall the same version, use `sudo apt install --reinstall ./linux-desktop-mcp_VERSION_ARCH.deb` with the actual filename.
 

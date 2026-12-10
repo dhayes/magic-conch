@@ -22,6 +22,7 @@ use crate::{
 const MAX_REQUESTS: usize = 1024;
 const MAX_STEPS: usize = 22;
 const WAIT_LIMIT: Duration = Duration::from_secs(8);
+const MAX_WAIT_FOR_MS: u64 = 20_000;
 const REDRAW_DELAY: Duration = Duration::from_millis(180);
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -35,6 +36,11 @@ pub(crate) struct Workflow {
     window: Option<WindowMatch>,
     /// Known next window to wait for after dispatch. The panel checks the active native window.
     wait_for: Option<WindowMatch>,
+    /// Maximum time to wait for the final wait_for window after the steps. Default 8000 ms.
+    /// Returns as soon as the window is verified. For slow launches, allow up to 20000 ms.
+    #[schemars(range(min = 1, max = MAX_WAIT_FOR_MS))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wait_for_timeout_ms: Option<u64>,
     /// Observation to return after the known steps. Use context with an empty list to start a task.
     observe: Option<Observation>,
     /// Label or role substring. Required with observe: actionable. Optional with window, document or context.
@@ -183,7 +189,7 @@ impl Step {
                 session_id,
                 control,
                 target_ref,
-                image_result: None,
+                _image_result: (),
                 expected_result,
                 expected_focus_ref,
                 window_frame_id: evidence,
@@ -196,7 +202,7 @@ impl Step {
                 session_id,
                 control: None,
                 target_ref: Some(target_ref),
-                image_result: None,
+                _image_result: (),
                 expected_result: None,
                 expected_focus_ref: None,
                 window_frame_id: None,
@@ -293,6 +299,16 @@ impl Workflow {
             .is_some_and(|session| !input::valid_reference(session))
         {
             return Err("Use the session ID returned by the desktop tools.".into());
+        }
+        if let Some(ms) = self.wait_for_timeout_ms {
+            if self.wait_for.is_none() {
+                return Err("Supply wait_for when setting wait_for_timeout_ms.".into());
+            }
+            if !(1..=MAX_WAIT_FOR_MS).contains(&ms) {
+                return Err(format!(
+                    "wait_for_timeout_ms must be between 1 and {MAX_WAIT_FOR_MS}."
+                ));
+            }
         }
         for selector in [&self.window, &self.wait_for].into_iter().flatten() {
             selector.validate()?;
@@ -527,6 +543,7 @@ impl WorkflowClient {
         let Workflow {
             mut window,
             wait_for,
+            wait_for_timeout_ms,
             observe,
             observe_query,
             steps,
@@ -534,10 +551,11 @@ impl WorkflowClient {
         } = workflow;
         let mut stopped = false;
         let mut control_interruption = None;
+        let mut recovery = None;
         let mut previous_focus: Option<String> = None;
         for (index, step) in steps.into_iter().enumerate() {
             if let Step::Wait { window: next } = step {
-                let ready = wait_for_window(session_id, &next, &cancel).await;
+                let ready = wait_for_window(session_id, &next, WAIT_LIMIT, &cancel).await;
                 append(&mut receipt, index, "wait", &ready);
                 self.record(key.as_deref(), &receipt);
                 if ready["status"] != "ok" {
@@ -545,7 +563,7 @@ impl WorkflowClient {
                     break;
                 }
                 window = Some(next);
-                previous_focus = None;
+                previous_focus = focus_token(&ready);
                 continue;
             }
             let previous = previous_focus
@@ -596,7 +614,7 @@ impl WorkflowClient {
             ) {
                 control_interruption = fields["next_action"].as_str().map(str::to_owned);
             }
-            previous_focus = fields["keyboard_frame_id"].as_str().map(str::to_owned);
+            previous_focus = focus_token(&fields);
             append(&mut receipt, index, name, &fields);
             receipt.as_object_mut().unwrap().remove("pending_step");
             self.record(key.as_deref(), &receipt);
@@ -607,13 +625,22 @@ impl WorkflowClient {
                 )
                 || fields["observe_before_retry"] == true
             {
+                if matches!(name, "click_at" | "drag")
+                    && matches!(observe, None | Some(Observation::Screenshot))
+                {
+                    recovery = stopped_pointer_frame(session_id, &fields, result.content);
+                }
                 stopped = true;
                 break;
             }
         }
         if !stopped && let Some(window) = wait_for {
-            let pending = wait_for_window(session_id, &window, &cancel).await;
-            if pending["status"] != "ok" {
+            let timeout = wait_for_timeout_ms.map_or(WAIT_LIMIT, Duration::from_millis);
+            let pending = wait_for_window(session_id, &window, timeout, &cancel).await;
+            if pending["status"] == "ok" {
+                previous_focus = focus_token(&pending);
+                receipt["wait_for"] = json!({"status":"ok"});
+            } else {
                 receipt["wait_for"] = pending;
                 stopped = true;
             }
@@ -634,6 +661,25 @@ impl WorkflowClient {
             };
         }
         self.record(key.as_deref(), &receipt);
+        // Only a fresh reply can carry a one-use focus token. Any trailing
+        // observation may replace it, and replay must only report outcomes.
+        if !stopped
+            && observe.is_none()
+            && let Some(token) = previous_focus
+        {
+            receipt["keyboard_frame_id"] = json!(token);
+        }
+        // A recovery frame was already delivered under the panel's live grant.
+        // Return it immediately, without another capture or keeping it for replay.
+        if let Some((frame, image)) = recovery
+            && !cancel.is_cancelled()
+            && control_interruption.is_none()
+        {
+            receipt["next_action"] = json!(
+                "Inspect the returned screenshot before choosing a pointer target. Use a new request_id for the remaining intended actions."
+            );
+            return response(receipt, Some(json!({"screenshot":frame})), vec![image]);
+        }
         let (observation, images) = if let Some(view) =
             observe.filter(|_| control_interruption.is_none() && !cancel.is_cancelled())
         {
@@ -651,6 +697,13 @@ impl WorkflowClient {
             entry.outcome = receipt.clone();
         }
     }
+}
+
+fn focus_token(fields: &Value) -> Option<String> {
+    fields["keyboard_frame_id"]
+        .as_str()
+        .filter(|token| input::valid_reference(token))
+        .map(str::to_owned)
 }
 
 fn input_status_rejection(status: &Value) -> Option<CallToolResult> {
@@ -692,6 +745,48 @@ fn input_rejection(status: &str, reason: &str, next_action: &str) -> CallToolRes
     }))
 }
 
+fn stopped_pointer_frame(
+    session_id: &str,
+    fields: &Value,
+    content: Vec<ContentBlock>,
+) -> Option<(Value, ContentBlock)> {
+    let frame = fields.get("recovery_frame")?;
+    if !matches!(
+        fields["status"].as_str(),
+        Some("rejected_before_dispatch" | "not_activated")
+    ) || fields["input_dispatch"] != "not_dispatched"
+        || fields["control_state"]
+            .as_str()
+            .is_some_and(|state| state != "agent_ready")
+        || fields["session_id"]
+            .as_str()
+            .is_some_and(|id| id != session_id)
+        || frame["source"] != "monitor"
+        || frame["input_eligible"] != true
+        || frame["session_id"] != session_id
+        || frame["pointer_eligible"] != true
+        || frame["keyboard_eligible"] != false
+        || !frame["frame_id"]
+            .as_str()
+            .is_some_and(input::valid_reference)
+    {
+        return None;
+    }
+    let mut images = content
+        .into_iter()
+        .filter(|block| block.as_image().is_some());
+    let image = images.next()?;
+    let png = image.as_image()?;
+    if images.next().is_some()
+        || png.mime_type != "image/png"
+        || png.data.is_empty()
+        || png.data.len() > crate::MAX_SCREENSHOT_BYTES.div_ceil(3) * 4
+    {
+        return None;
+    }
+    Some((frame.clone(), image))
+}
+
 fn append(receipt: &mut Value, index: usize, op: &str, fields: &Value) {
     let mut step = json!({"index":index,"op":op});
     for field in [
@@ -713,6 +808,14 @@ fn append(receipt: &mut Value, index: usize, op: &str, fields: &Value) {
         if let Some(value) = fields.get(field) {
             step[field] = value.clone();
         }
+    }
+    if fields.get("recovery_frame").is_some()
+        && let Some(message) = step["message"].as_str().and_then(|message| {
+            message.strip_suffix(" Inspect the returned image and choose the intended target again before sending input.")
+        })
+    {
+        // Keep the panel's failure detail in history; the image itself is never replayed.
+        step["message"] = json!(message);
     }
     if let Some(status) = fields["verification"].get("status") {
         step["verification_status"] = status.clone();
@@ -768,14 +871,26 @@ async fn focus_context(
 async fn wait_for_window(
     session_id: &str,
     window: &WindowMatch,
+    timeout: Duration,
     cancel: &CancellationToken,
+) -> Value {
+    poll_for_window(timeout, cancel, || {
+        focus_context(session_id, window, cancel)
+    })
+    .await
+}
+
+async fn poll_for_window<F: Future<Output = Value>>(
+    timeout: Duration,
+    cancel: &CancellationToken,
+    mut check_focus: impl FnMut() -> F,
 ) -> Value {
     tokio::select! {
         biased;
         _ = cancel.cancelled() => json!({"status":"cancelled","reason":"Sequence cancelled while waiting for the window."}),
-        result = tokio::time::timeout(WAIT_LIMIT, async {
+        result = tokio::time::timeout(timeout, async {
             loop {
-                let current = focus_context(session_id, window, cancel).await;
+                let current = check_focus().await;
                 if current["status"] != "miss" {
                     return current;
                 }
@@ -833,23 +948,6 @@ async fn observe_at_end(
         .await
         .and_then(|result| result.structured_content)
         .unwrap_or_else(|| json!({"status":"unavailable"}));
-    }
-    if data["window"]["coverage_reason"] == "icon_geometry_unavailable" {
-        let desktop = if matches!(view, Observation::Context) {
-            Some(data["desktop"].clone())
-        } else {
-            read(
-                Request::InspectDesktop {
-                    session_id: session_id.to_owned(),
-                },
-                cancel,
-            )
-            .await
-            .and_then(|result| result.structured_content)
-        };
-        if let Some(recovery) = desktop.as_ref().and_then(list_view_recovery) {
-            data["window"]["recovery"] = recovery;
-        }
     }
     if matches!(view, Observation::Context) {
         let status = read(Request::Status, cancel)
@@ -928,26 +1026,135 @@ fn context_guidance(window: &Value) -> &'static str {
     }
 }
 
-fn list_view_recovery(desktop: &Value) -> Option<Value> {
-    let app = desktop["windows"].as_array()?.iter().find(|window| {
-        window["focused"] == true
-            && window["visibility"] == "fully_visible"
-            && window["app"]
-                .as_str()
-                .is_some_and(|app| app.eq_ignore_ascii_case("nemo"))
-    })?["app"]
-        .as_str()?;
-    Some(json!({
-        "reason":"The focused file manager exposes verifiable file items in List View.",
-        "window":{"app":app},
-        "steps":[{"op":"shortcut","key":"2","modifiers":["ctrl"]}],
-        "observe":"window"
-    }))
-}
+#[cfg(test)]
+mod recovery_sequence_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_observation_requires_one_pointer_only_image_for_the_failed_grant() {
+        let fields = json!({
+            "status":"not_activated", "input_dispatch":"not_dispatched",
+            "recovery_frame":{
+                "source":"monitor", "session_id":"active", "frame_id":"6c772823-a1f0-4d6c-8d15-caba65e692f5",
+                "input_eligible":true, "pointer_eligible":true, "keyboard_eligible":false
+            }
+        });
+        let png = || ContentBlock::image("YWJj", "image/png");
+        assert!(stopped_pointer_frame("active", &fields, vec![png()]).is_some());
+        assert!(stopped_pointer_frame("other", &fields, vec![png()]).is_none());
+        assert!(stopped_pointer_frame("active", &fields, vec![]).is_none());
+        assert!(stopped_pointer_frame("active", &fields, vec![png(), png()]).is_none());
+        let jpeg = ContentBlock::image("YWJj", "image/jpeg");
+        assert!(stopped_pointer_frame("active", &fields, vec![jpeg]).is_none());
+        for (path, value) in [
+            ("/input_dispatch", json!("unknown")),
+            ("/status", json!("sent")),
+            ("/recovery_frame/frame_id", json!("")),
+            ("/recovery_frame/session_id", json!("another")),
+            ("/recovery_frame/keyboard_eligible", json!(true)),
+            ("/recovery_frame/pointer_eligible", json!(false)),
+        ] {
+            let mut ineligible = fields.clone();
+            *ineligible.pointer_mut(path).unwrap() = value;
+            assert!(
+                stopped_pointer_frame("active", &ineligible, vec![png()]).is_none(),
+                "{path}"
+            );
+        }
+        let mut interrupted = fields;
+        interrupted["control_state"] = json!("user_active");
+        assert!(stopped_pointer_frame("active", &interrupted, vec![png()]).is_none());
+    }
+
+    #[test]
+    fn final_window_deadline_requires_a_selector_and_bounded_milliseconds() {
+        let base = json!({"request_id":"open-files","steps":[],"observe":"window","wait_for":{"app":"Nemo"}});
+        let validate = |v| serde_json::from_value::<Workflow>(v).unwrap().validate();
+        assert!(validate(base.clone()).is_ok());
+        for ms in [0, 1, 15000, MAX_WAIT_FOR_MS, MAX_WAIT_FOR_MS + 1] {
+            let mut request = base.clone();
+            request["wait_for_timeout_ms"] = json!(ms);
+            assert_eq!(
+                validate(request).is_ok(),
+                (1..=MAX_WAIT_FOR_MS).contains(&ms)
+            );
+        }
+        let mut no_selector = base;
+        no_selector.as_object_mut().unwrap().remove("wait_for");
+        no_selector["wait_for_timeout_ms"] = json!(1000);
+        assert!(
+            validate(no_selector)
+                .unwrap_err()
+                .contains("Supply wait_for")
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_window_poll_returns_quickly_and_can_cover_a_slow_launch() {
+        let cancel = CancellationToken::new();
+        for (limit, appears, status, elapsed) in [
+            (
+                Duration::from_secs(20),
+                Duration::ZERO,
+                "ok",
+                Duration::ZERO,
+            ),
+            (WAIT_LIMIT, Duration::from_secs(9), "timed_out", WAIT_LIMIT),
+            (
+                Duration::from_secs(15),
+                Duration::from_secs(9),
+                "ok",
+                Duration::from_secs(9),
+            ),
+            (
+                Duration::from_millis(55),
+                Duration::from_secs(9),
+                "timed_out",
+                Duration::from_millis(55),
+            ),
+        ] {
+            let start = tokio::time::Instant::now();
+            let reply = poll_for_window(limit, &cancel, || {
+                std::future::ready(if start.elapsed() >= appears {
+                    json!({"status":"ok","keyboard_frame_id":"current-focus"})
+                } else {
+                    json!({"status":"miss"})
+                })
+            })
+            .await;
+            assert_eq!(reply["status"], status);
+            assert_eq!(start.elapsed(), elapsed);
+            if status == "ok" {
+                assert_eq!(reply["keyboard_frame_id"], "current-focus");
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn longer_window_wait_ends_on_cancellation_or_a_lost_grant() {
+        let start = tokio::time::Instant::now();
+        let limit = Duration::from_millis(MAX_WAIT_FOR_MS);
+        let cancel = CancellationToken::new();
+        let lost = poll_for_window(limit, &cancel, || {
+            std::future::ready(json!({"status":"unavailable","reason":"session_changed"}))
+        })
+        .await;
+        assert_eq!(lost["reason"], "session_changed");
+        assert_eq!(start.elapsed(), Duration::ZERO);
+
+        let (reply, ()) = tokio::join!(
+            poll_for_window(limit, &cancel, std::future::pending),
+            async {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+                cancel.cancel();
+            }
+        );
+        assert_eq!(reply["status"], "cancelled");
+        assert_eq!(start.elapsed(), Duration::from_millis(25));
+    }
 
     #[test]
     fn sequence_input_distinguishes_view_only_from_local_takeover() {
@@ -988,21 +1195,6 @@ mod tests {
     }
 
     #[test]
-    fn list_view_proposal_requires_the_verified_focused_file_manager() {
-        let mut desktop =
-            json!({"windows":[{"app":"Nemo","focused":true,"visibility":"fully_visible"}]});
-        assert_eq!(
-            list_view_recovery(&desktop).unwrap()["steps"][0]["key"],
-            "2"
-        );
-        desktop["windows"][0]["focused"] = json!(false);
-        assert!(list_view_recovery(&desktop).is_none());
-        desktop["windows"][0]["focused"] = json!(true);
-        desktop["windows"][0]["app"] = json!("Another application");
-        assert!(list_view_recovery(&desktop).is_none());
-    }
-
-    #[test]
     fn wait_declares_the_window_for_the_next_key() {
         let flow: Workflow = serde_json::from_value(json!({
             "request_id":"open-and-confirm",
@@ -1028,3 +1220,6 @@ mod tests {
         assert!(!has_usable_controls(&window));
     }
 }
+
+#[cfg(test)]
+mod interaction_tests;

@@ -15,6 +15,8 @@
 
 The most certain improvements above address source paths, disconnected states and optional model failures that can be reproduced without inference. The cost of completing the real desktop workflow and the value of more model tuning remain uncertain. Previous measurements on a small focused-question set reached 9/12 exact answers with Qwen3.5 0.8B at a 960 px edge and 5/12 at 480 px. Changing defaults requires broader task-level evidence. [Recorded vision pilots](docs/vision-latency.md)
 
+The [interaction speed experiments](docs/interaction-speed.md) define how to measure shorter supervised tasks against a correct outcome.
+
 ## How a supervised session works
 
 1. Open the panel, register a local client and choose the display. Start in view-only mode. A connected client can receive a screenshot of that display even when local descriptions are off.

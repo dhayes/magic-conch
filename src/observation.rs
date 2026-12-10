@@ -24,7 +24,6 @@ pub(crate) static MODEL_CALLS: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
 const MAX_QUESTION_CHARS: usize = 1000;
-const MAX_IMAGE_RESULT_ORDINAL: usize = 32;
 
 /// Discover controls in the currently focused window of the active display grant.
 #[derive(Clone, Default, Deserialize, Serialize, JsonSchema)]
@@ -34,7 +33,7 @@ pub(crate) struct WindowInspection {
     #[schemars(length(min = 1, max = 128))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) session_id: Option<String>,
-    /// Optional case-insensitive substring of the accessible name.
+    /// Optional case-insensitive substring of the accessible name. Some providers also match the role.
     #[schemars(length(min = 1, max = 240))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) query: Option<String>,
@@ -91,36 +90,6 @@ pub(crate) struct DescribeOptions {
     pub(crate) locate: Option<LocateRequest>,
     /// Find a visible control in the shared desktop using accessibility.
     pub(crate) control: Option<ControlQuery>,
-    /// Locate the Nth visible thumbnail in a web image-results grid, starting at 1.
-    pub(crate) image_result: Option<ImageResultQuery>,
-}
-
-#[derive(Clone, Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ImageResultQuery {
-    /// One-based position in visual reading order among visible results.
-    #[schemars(range(min = 1, max = MAX_IMAGE_RESULT_ORDINAL))]
-    pub(crate) ordinal: usize,
-    /// Exact, case-sensitive accessible name of the image grid, in any language.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(length(min = 1, max = 240))]
-    pub(crate) collection_name: Option<String>,
-}
-
-impl ImageResultQuery {
-    pub(crate) fn validate(&self) -> Result<(), &'static str> {
-        if !(1..=MAX_IMAGE_RESULT_ORDINAL).contains(&self.ordinal) {
-            return Err("Image result ordinal must be between 1 and 32.");
-        }
-        if self.collection_name.as_deref().is_some_and(|name| {
-            name.trim().is_empty()
-                || name.chars().count() > 240
-                || name.chars().any(char::is_control)
-        }) {
-            return Err("Image collection name must contain 1 to 240 characters of text.");
-        }
-        Ok(())
-    }
 }
 
 #[derive(Clone, Deserialize, Serialize, JsonSchema)]
@@ -330,22 +299,11 @@ mod tests {
     }
 
     #[test]
-    fn image_result_collection_name_is_optional_and_bounded() {
-        let old: ImageResultQuery = serde_json::from_value(json!({"ordinal": 2})).unwrap();
-        assert!(old.validate().is_ok());
-        assert_eq!(serde_json::to_value(old).unwrap(), json!({"ordinal": 2}));
-        for (name, valid) in [
-            ("写真一覧".to_owned(), true),
-            (" ".to_owned(), false),
-            ("Images\n".to_owned(), false),
-            ("a".repeat(241), false),
-        ] {
-            let query = ImageResultQuery {
-                ordinal: 2,
-                collection_name: Some(name),
-            };
-            assert_eq!(query.validate().is_ok(), valid);
-        }
+    fn retired_image_selector_does_not_fall_back_to_an_overview() {
+        assert!(
+            serde_json::from_value::<DescribeOptions>(json!({"image_result":{"ordinal":2}}))
+                .is_err()
+        );
     }
 
     #[test]

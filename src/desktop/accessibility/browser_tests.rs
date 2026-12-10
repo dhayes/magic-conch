@@ -75,7 +75,7 @@ async fn click(
         session_id: session_id.to_owned(),
         control: Some(query(name, role)),
         window_frame_id: None,
-        image_result: None,
+        _image_result: (),
         expected_focus_ref: None,
         expected_result: expected.map(|name| ExpectedResult {
             control: query(name, Some("button")),
@@ -669,7 +669,7 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
         let frame = screenshot_metadata().await?;
         assert_eq!(
             frame["named_control_guidance"],
-            crate::desktop::NAMED_CONTROL_GUIDANCE
+            crate::desktop::FALLBACK_GUIDANCE
         );
         let frame_id = frame["frame_id"].as_str().context("Missing frame ID")?;
         let result = timeout(
@@ -742,8 +742,11 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
     wait_for_browser(async || Ok(tab_count().await? == initial_tabs + 1))
         .await
         .context("Firefox did not open a tab")?;
-    let reply = describe(ADDRESS_BAR, Some("combo_box")).await?;
-    assert_eq!(reply["status"], "matched", "{reply}");
+    wait_for_browser(async || {
+        Ok(describe(ADDRESS_BAR, Some("combo_box")).await?["status"] == "matched")
+    })
+    .await
+    .context("Firefox did not expose a stable address bar after opening the tab")?;
     let reply = click(session_id, ADDRESS_BAR, Some("combo_box"), None).await?;
     assert_eq!(reply["status"], "sent", "{reply}");
 

@@ -20,7 +20,7 @@ For a second run with the desktop accessibility preference explicitly enabled be
 - `mcp.jsonl` records public request arguments, start and end times, replies, payload sizes and screenshot references. Typed text is represented by length. Screenshots, labels and client messages can still contain fixture content. Run only on the isolated desktop.
 - `panel.log` records timing spans from the sharing process with request IDs, wall-clock timestamps and monotonic elapsed times. The capture counter includes internal verification as well as requested screenshots. The inference counter records local model calls.
 - `events.jsonl` records client tool and message events with timestamps. `result.json` records the independent application outcomes; `apps.log` and `agent.stderr` preserve diagnostics.
-- `summary.json` contains per-call timing and overlapping panel stages. `report.md` compares the ten outcomes. Time outside MCP includes model/network latency, startup, tool-result handling and time between requests.
+- `summary.json` contains per-call timing and overlapping panel stages. `report.md` compares the ten outcomes. Each result separates time inside MCP, time spent waiting for local control during those calls, and gaps between calls. Startup and exit are excluded from the gaps. A missing handoff trace is reported as unavailable. Times between requests can include model/network latency and tool-result handling.
 
 ## Reproduce the Xed Save As regression
 
