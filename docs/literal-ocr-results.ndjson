@@ -1,0 +1,39 @@
+{"engine": "tesseract 5.5.0", "language": "eng", "psm": 11, "omp_threads": 1, "samples_per_case": 3}
+{"case": "fedora-kcalc-seven", "label": "7", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 2052.5}
+{"case": "windows-writer-file-menu", "label": "Datei", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 557.5}
+{"case": "macos-cyberduck-open", "label": "Open Connection", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 437.1}
+{"case": "macos-dia-file-menu", "label": "File", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 1041.6}
+{"case": "macos-hello-click", "label": "Click Me!", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 193.2}
+{"case": "macos-vivaldi-search", "label": "Search", "expected": "target", "matches": 3, "outcome": "ambiguous", "median_ms": 2647.0}
+{"case": "krita-animation-workspace", "label": "File", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 491.1}
+{"case": "krita-pixel-brush", "label": "Presets", "expected": "target", "matches": 2, "outcome": "ambiguous", "median_ms": 564.3}
+{"case": "krita-pop-up-palette", "label": "100%", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 183.2}
+{"case": "krita-profile-picker", "label": "RGB/Alpha", "expected": "target", "matches": 2, "outcome": "ambiguous", "median_ms": 449.4}
+{"case": "krita-layer-menu", "label": "Remove Layer", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 543.6}
+{"case": "krita-resource-manager", "label": "Cancel", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 775.6}
+{"case": "krita-brush-editor", "label": "Brush", "expected": "target", "matches": 8, "outcome": "ambiguous", "median_ms": 697.1}
+{"case": "krita-shape-docker", "label": "Text", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 334.1}
+{"case": "inkscape-align-distribute", "label": "Selection Area", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 415.6}
+{"case": "inkscape-fill-stroke", "label": "Stroke style", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 962.0}
+{"case": "inkscape-document-properties", "label": "Snap", "expected": "target", "matches": 12, "outcome": "ambiguous", "median_ms": 357.8}
+{"case": "vlc-windows-11-windows", "label": "Open File", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 562.3}
+{"case": "gimp-debian-xfce", "label": "Archivo", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 685.5}
+{"case": "obs-studio-controls", "label": "Ezarpenak", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 395.5}
+{"case": "obs-studio-audio-settings", "label": "Cancel", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 466.3}
+{"case": "obs-studio-french-main-window", "label": "Param\u00e8tres", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 756.8}
+{"case": "gimp-levels-dialog", "label": "OK", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 442.9}
+{"case": "gimp-curves-dialog", "label": "Reset", "expected": "target", "matches": 2, "outcome": "ambiguous", "median_ms": 294.0}
+{"case": "gimp-crop-options", "label": "Highlight opacity", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 243.4}
+{"case": "gimp-scale-dialog", "label": "Scale", "expected": "target", "matches": 2, "outcome": "ambiguous", "median_ms": 159.8}
+{"case": "gimp-export-dialog", "label": "Export", "expected": "target", "matches": 1, "outcome": "correct", "median_ms": 323.0}
+{"case": "macos-vivaldi-absent-submit", "label": "Submit", "expected": "refuse", "matches": 0, "outcome": "not_found", "median_ms": 2784.0}
+{"case": "macos-cyberduck-disabled-disconnect", "label": "Disconnect", "expected": "refuse", "matches": 1, "outcome": "candidate_on_refusal", "median_ms": 320.7}
+{"case": "obs-studio-audio-settings-disabled-apply", "label": "Apply", "expected": "refuse", "matches": 0, "outcome": "not_found", "median_ms": 481.9}
+{"case": "gimp-crop-options-disabled-auto-shrink", "label": "Auto Shrink", "expected": "refuse", "matches": 1, "outcome": "candidate_on_refusal", "median_ms": 225.4}
+{"case": "enabled", "label": "Save", "expected": "target", "matches": 0, "outcome": "not_found", "median_ms": 147.4}
+{"case": "missing", "label": "Submit", "expected": "refuse", "matches": 0, "outcome": "not_found", "median_ms": 164.5}
+{"case": "disabled", "label": "Save", "expected": "refuse", "matches": 0, "outcome": "not_found", "median_ms": 152.8}
+{"case": "obscured", "label": "Save", "expected": "refuse", "matches": 0, "outcome": "not_found", "median_ms": 163.3}
+{"case": "duplicate", "label": "Save", "expected": "refuse", "matches": 0, "outcome": "not_found", "median_ms": 154.7}
+{"case": "editor-two-windows-save", "label": "Save", "expected": "refuse", "matches": 0, "outcome": "not_found", "median_ms": 275.3}
+{"counts": {"target": {"not_found": 8, "correct": 13, "ambiguous": 7}, "refuse": {"not_found": 7, "candidate_on_refusal": 2}}, "ocr_calls": 111, "median_ms": 437.1, "p95_ms": 2594.0}
