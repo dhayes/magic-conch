@@ -46,7 +46,15 @@ Run the [Linux workflow's isolated checks](../.github/workflows/linux.yml) on a 
 )
 ```
 
+In that private-display command, substitute `client_setup_copies_both_commands_on_virtual_display` for `desktop_steps_firefox_form_over_stdio` to exercise the Linux panel’s client selector, read the actual clipboard after each Copy action, and verify feedback for both clients.
+
 Set `DESKTOP_MCP_FIREFOX` to the absolute path of Firefox if its executable has a different name. Keep the test environments separate from the graphical login used for the rehearsal.
+
+### Client registration evidence
+
+On 10 December 2026, Codex CLI/app-server 0.172.0-alpha.2 registered a source executable from the panel command generator in an isolated profile. The executable and private runtime directory both had spaces and an apostrophe in their paths. Codex read back the exact executable, the single `--desktop-mcp` argument, and the specified `XDG_RUNTIME_DIR`. With the panel closed, it discovered the adapter tools, received `reason: panel_not_found` and received no image on a screenshot request. Removing the registration restored an empty profile.
+
+The same client also retrieved the byte-identical bundled PNG in fixture mode without networking or inference. These checks cover the command and client transport. Run the GTK clipboard check on a private display and the granted live-screen exercise below to qualify the rest of the journey.
 
 ## Rehearse in a clean graphical login
 

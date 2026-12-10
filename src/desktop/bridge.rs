@@ -2,14 +2,14 @@ use std::{
     env, fs,
     future::Future,
     io,
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
 use anyhow::{Context as _, Result, ensure};
-use rmcp::model::CallToolResult;
+use rmcp::model::{CallToolResult, ContentBlock};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -140,12 +140,17 @@ pub(super) struct Socket {
 fn directory() -> Result<PathBuf> {
     let path =
         PathBuf::from(env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is required")?);
+    validate_runtime_directory(&path)?;
+    Ok(path.join("linux-desktop-mcp"))
+}
+
+pub(super) fn validate_runtime_directory(path: &Path) -> Result<()> {
     ensure!(
         path.is_absolute()
-            && is_private_directory(&path).context("Unable to inspect XDG_RUNTIME_DIR")?,
+            && is_private_directory(path).context("Unable to inspect XDG_RUNTIME_DIR")?,
         "The current user needs a private XDG_RUNTIME_DIR"
     );
-    Ok(path.join("linux-desktop-mcp"))
+    Ok(())
 }
 
 fn effective_uid() -> libc::uid_t {
@@ -163,6 +168,22 @@ fn verify_peer(stream: &UnixStream) -> Result<()> {
         stream.peer_cred()?.uid() == effective_uid(),
         "The desktop socket peer belongs to another user"
     );
+    Ok(())
+}
+
+// The app directory is user-private. The caller holds desktop.lock until cleanup ends.
+fn remove_socket(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(info) => {
+            ensure!(
+                info.file_type().is_socket(),
+                "An unexpected file occupies desktop.sock. Inspect and move it before restarting the panel."
+            );
+            fs::remove_file(path)?;
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error.into()),
+    }
     Ok(())
 }
 
@@ -188,11 +209,7 @@ impl Socket {
         lock.try_lock()
             .context("A desktop panel is already running")?;
         let path = path.join("desktop.sock");
-        if let Err(error) = fs::remove_file(&path)
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            return Err(error.into());
-        }
+        remove_socket(&path)?;
         let listener = UnixListener::bind(&path)?;
         Ok(Self {
             listener,
@@ -248,7 +265,7 @@ where
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        let _ = remove_socket(&self.path);
     }
 }
 
@@ -469,7 +486,9 @@ async fn read_status(include_accessibility: bool) -> CallToolResult {
             Ok(socket) => socket,
             Err(error) if error.is::<PanelAbsent>() => {
                 return Ok(CallToolResult::structured(serde_json::json!({
-                    "status": "disconnected", "capture_available": false
+                    "status": "disconnected", "capture_available": false,
+                    "reason": "panel_not_found",
+                    "next_action": "If you want to share, open Linux Desktop MCP in the same graphical login as the client."
                 })));
             }
             Err(error) => return Err(error),
@@ -515,10 +534,27 @@ async fn read_status(include_accessibility: bool) -> CallToolResult {
     .and_then(|result| result);
     result
         .map(|mut reply| {
+            if let Some(fields) = reply.structured_content.as_mut()
+                && fields["status"] == "disconnected"
+                && fields.get("reason").is_none()
+            {
+                fields["reason"] = serde_json::json!("sharing_inactive");
+                if fields.get("next_action").is_none() {
+                    fields["next_action"] = serde_json::json!("The panel is open. If you want to share a view, select a display, leave keyboard and pointer control unchecked, and choose Start sharing.");
+                }
+                reply.content = vec![ContentBlock::text(fields.to_string())];
+            }
             super::scrub_monitor_status(&mut reply);
             reply
         })
         .unwrap_or_else(|error| {
+            if error.downcast_ref::<io::Error>().is_some_and(|error| error.kind() == io::ErrorKind::ConnectionRefused) {
+                return CallToolResult::structured_error(serde_json::json!({
+                    "status": "unavailable", "reason": "panel_connection_refused",
+                    "message": "The desktop panel connection was refused.",
+                    "next_action": "Reopen Linux Desktop MCP in the same graphical login as the client, then check desktop_status."
+                }));
+            }
             CallToolResult::structured_error(serde_json::json!({
                 "status": "unavailable",
                 "message": error.to_string(),
@@ -600,6 +636,43 @@ pub(super) mod tests {
     use crate::desktop::Lease;
     use crate::input::{Event, InputPace, Sink};
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn socket_cleanup_preserves_unexpected_entries() -> Result<()> {
+        let directory = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::DirBuilder::new().mode(0o700).create(&directory)?;
+        let path = directory.join("desktop.sock");
+        let target = directory.join("sentinel");
+        let check = (|| -> Result<()> {
+            remove_socket(&path)?;
+            fs::write(&path, b"preserve")?;
+            assert!(remove_socket(&path).is_err());
+            assert_eq!(fs::read(&path)?, b"preserve");
+            fs::rename(&path, &target)?;
+            std::os::unix::fs::symlink(&target, &path)?;
+            assert!(remove_socket(&path).is_err());
+            assert_eq!(fs::read_link(&path)?, target);
+            assert_eq!(fs::read(&target)?, b"preserve");
+            Ok(())
+        })();
+        fs::remove_dir_all(directory)?;
+        check
+    }
+
+    #[test]
+    fn socket_cleanup_reclaims_stale_socket() -> Result<()> {
+        let directory = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::DirBuilder::new().mode(0o700).create(&directory)?;
+        let path = directory.join("desktop.sock");
+        let check = (|| -> Result<()> {
+            drop(std::os::unix::net::UnixListener::bind(&path)?);
+            remove_socket(&path)?;
+            assert!(!path.try_exists()?);
+            Ok(())
+        })();
+        fs::remove_dir_all(directory)?;
+        check
+    }
 
     pub(crate) async fn check_x11_input_replies(
         sharing: crate::x11::Sharing,

@@ -1,3 +1,4 @@
+mod client_setup;
 mod hardware;
 mod popup;
 mod tray;
@@ -155,7 +156,10 @@ fn panel(
     header.append(&heading);
     let popup_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     let open_window = icon_button("window-maximize-symbolic", "Open as window");
-    let close_popup = icon_button("window-close-symbolic", "Dismiss sharing controls");
+    let close_popup = icon_button(
+        "window-close-symbolic",
+        "Hide controls and keep any sharing session active",
+    );
     popup_buttons.append(&open_window);
     popup_buttons.append(&close_popup);
     popup_buttons.set_visible(false);
@@ -275,6 +279,7 @@ fn panel(
     sharing.append(&pace_options);
     sharing.append(&start);
     sharing.append(&test);
+    sharing.append(&client_setup::section());
     let desktop_accessibility =
         x11.then(|| desktop_accessibility_controls(&window, &sharing, runtime, controller));
     let help = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -483,7 +488,7 @@ fn panel(
                     format!(" · You have control ({seconds}s)")
                 }
             }
-            Phase::Live(session) if session.control_enabled() => " · Assistant ready".into(),
+            Phase::Live(session) if session.control_enabled() => " · Input available".into(),
             _ => String::new(),
         };
         let status_text = format!("{}{detail}", state.notice);

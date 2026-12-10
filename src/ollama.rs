@@ -132,6 +132,17 @@ pub(crate) fn image_message(content: &str, png: &[u8]) -> Value {
 }
 
 impl Ollama {
+    // A stdio process has one fixture configuration. Keep the HTTP client for
+    // reuse, and read model settings only when a request actually needs them.
+    pub(crate) fn for_fixture() -> Result<&'static Self, String> {
+        static MODEL_CLIENT: std::sync::OnceLock<Result<Ollama, String>> =
+            std::sync::OnceLock::new();
+        MODEL_CLIENT
+            .get_or_init(|| Self::from_env().map_err(|error| error.to_string()))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     pub(crate) fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
         let port = Self::configured_port()?;
         let timeout_ms = positive_env::<u64>("LINUX_DESKTOP_MCP_OLLAMA_TIMEOUT_MS", 120_000)?;

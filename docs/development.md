@@ -8,8 +8,8 @@ Install rustup using the [official setup instructions](https://rustup.rs/). Open
 
 ```sh
 sudo apt install git
-git clone https://github.com/dhayes/linux-desktop-mcp.git
-cd linux-desktop-mcp
+git clone https://github.com/dhayes/magic-conch.git
+cd magic-conch
 ```
 
 Install the preview toolchain.
@@ -35,7 +35,7 @@ Run the panel in a graphical login. Keep this process open and run the client fr
 target/debug/linux-desktop-mcp --desktop-ui
 ```
 
-Use the output of `realpath target/debug/linux-desktop-mcp` in the client registration from the [quick start](../README.md#quick-start). The installed package uses `/usr/bin/linux-desktop-mcp`.
+Open **Sharing → Connect an MCP client** for a command using this build and its graphical login’s runtime directory. The installed package uses `/usr/bin/linux-desktop-mcp`. [Quick start](../README.md#quick-start)
 
 Run the desktop test suite with `cargo +1.100.1 test --locked --features desktop`. See the [Linux workflow](../.github/workflows/linux.yml) for isolated X11, private portal, accessibility and packaging tests.
 

@@ -54,7 +54,6 @@ struct DesktopServer {
 enum Mode {
     Default,
     Fixture {
-        model: Ollama,
         frame: Fixture,
         budget: natural::VisionBudget,
     },
@@ -62,6 +61,20 @@ enum Mode {
     Desktop,
     #[cfg(feature = "macos")]
     Macos(macos::Desktop),
+}
+
+const LINUX_DESKTOP_BUILD_GUIDANCE: &str = "Use the Linux desktop build, or build from source with `cargo build --locked --features desktop`. Use --desktop-ui for the panel and --desktop-mcp in the client registration.";
+
+fn status_only_guidance() -> &'static str {
+    if cfg!(all(target_os = "linux", feature = "desktop")) {
+        "This connection only serves status. Add --desktop-mcp to the MCP server arguments and reconnect the client."
+    } else if cfg!(target_os = "linux") {
+        LINUX_DESKTOP_BUILD_GUIDANCE
+    } else if cfg!(target_os = "macos") {
+        "Register the MCP executable from Desktop-MCP-Share.app with --macos-mcp and reconnect the client."
+    } else {
+        "Use --fixture to try the bundled sample image, or connect a supported Linux or macOS desktop build for live sharing."
+    }
 }
 
 impl DesktopServer {
@@ -492,12 +505,7 @@ impl DesktopServer {
                 } => response,
             };
         }
-        let Mode::Fixture {
-            model,
-            frame,
-            budget,
-        } = &self.mode
-        else {
+        let Mode::Fixture { frame, budget } = &self.mode else {
             return CallToolResult::error(vec![ContentBlock::text("Fixture mode is disabled.")]);
         };
         if request.session_id != "fixture" {
@@ -508,7 +516,7 @@ impl DesktopServer {
         let result = tokio::select! {
             biased;
             _ = context.ct.cancelled() => Err("Action cancelled".into()),
-            result = natural::resolve(model, &request, frame, budget) => result,
+            result = natural::resolve(&request, frame, budget) => result,
         };
         match result {
             Ok((resolution, frame_id)) => {
@@ -559,7 +567,10 @@ impl DesktopServer {
         });
         match &self.mode {
             Mode::Fixture { .. } => status["source"] = json!("fixture"),
-            Mode::Default => {}
+            Mode::Default => {
+                status["reason"] = json!("status_only");
+                status["next_action"] = json!(status_only_guidance());
+            }
             #[cfg(feature = "macos")]
             Mode::Macos(desktop) => return desktop.status().await,
             #[cfg(all(target_os = "linux", feature = "desktop"))]
@@ -715,13 +726,12 @@ impl DesktopServer {
             };
             return desktop_observation(request).await;
         }
-        let Mode::Fixture {
-            model,
-            frame,
-            budget,
-        } = &self.mode
-        else {
+        let Mode::Fixture { frame, budget } = &self.mode else {
             return CallToolResult::error(vec![ContentBlock::text("Fixture mode is disabled.")]);
+        };
+        let model = match Ollama::for_fixture() {
+            Ok(model) => model,
+            Err(message) => return CallToolResult::error(vec![ContentBlock::text(message)]),
         };
         let permit = match budget.acquire() {
             Ok(permit) => permit,
@@ -928,17 +938,19 @@ async fn run_cli(args: &[OsString]) -> Result<(), Box<dyn std::error::Error>> {
     let mode = match args {
         [] => Mode::Default,
         [arg] if arg == "--fixture" => Mode::Fixture {
-            model: Ollama::from_env()?,
             budget: natural::VisionBudget::default(),
             frame: Fixture::bundled(),
         },
         [arg, path] if arg == "--fixture-image" => Mode::Fixture {
-            model: Ollama::from_env()?,
             budget: natural::VisionBudget::default(),
             frame: Fixture::load(path.as_ref())?,
         },
         #[cfg(all(target_os = "linux", feature = "desktop"))]
         [arg] if arg == "--desktop-mcp" => Mode::Desktop,
+        #[cfg(all(target_os = "linux", not(feature = "desktop")))]
+        [arg] if arg == "--desktop-mcp" || arg == "--desktop-ui" => {
+            return Err(LINUX_DESKTOP_BUILD_GUIDANCE.into());
+        }
         #[cfg(all(target_os = "linux", feature = "desktop"))]
         [arg] if arg == "--x11-key-hold-worker" => return Ok(x11::key_holds::run_worker().await?),
         #[cfg(feature = "macos")]
