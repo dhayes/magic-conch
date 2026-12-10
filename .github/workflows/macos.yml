@@ -1,0 +1,85 @@
+name: macOS development build
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/macos.yml
+      - Cargo.toml
+      - Cargo.lock
+      - LICENSE
+      - macos/**
+      - scripts/build-macos.sh
+      - scripts/install-macos.sh
+      - scripts/swap-macos-build.c
+      - scripts/test-install-macos.sh
+      - scripts/test-macos.sh
+      - src/**
+      - tests/**
+      - fixtures/**
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Type-check the entire sharing panel
+        run: xcrun --sdk macosx swiftc -parse-as-library -target "$(uname -m)-apple-macosx14.0" -import-objc-header macos/ProcessIdentity.h -typecheck macos/*.swift
+      - name: Test the MCP adapter over stdio
+        run: cargo test --locked --features macos
+      - name: Test native keyboard takeover
+        run: bash scripts/test-macos.sh
+      - name: Test app installation, interrupted upgrades and rollback
+        run: bash scripts/test-install-macos.sh
+      - name: Build the standalone development app
+        run: bash scripts/build-macos.sh
+      - name: Test the developer app before sharing
+        env:
+          PRIVATE_BUNDLE_SMOKE: ${{ github.event.repository.private && github.event_name != 'pull_request' }}
+        run: |
+          app="target/macos-dev/Desktop-MCP-Share.app"
+          if [[ "$PRIVATE_BUNDLE_SMOKE" == true ]] &&
+             [[ "$GITHUB_EVENT_NAME" != push || "$GITHUB_REF" != refs/tags/v*-alpha.* ]]; then
+            bash scripts/build-macos.sh --package
+            export DESKTOP_MCP_INSTALL_DIR="$RUNNER_TEMP/desktop-mcp-applications"
+            bash scripts/install-macos.sh "target/macos-dev/Desktop-MCP-macOS-$(uname -m).zip"
+            app="$DESKTOP_MCP_INSTALL_DIR/Desktop-MCP-Share.app"
+          fi
+          test -s "$app/Contents/Resources/LICENSE"
+          "$app/Contents/MacOS/linux-desktop-mcp" --version
+          python3 macos/tests/packaged_panel.py "$app"
+      - name: Check development bundle upload eligibility
+        id: distribution
+        run: |
+          package_id=$(cargo pkgid --locked)
+          version=${package_id##*#}
+          version=${version##*@}
+          distribute=false
+          if [[ "${version%%+*}" != *-* && "$GITHUB_REF" != refs/tags/*-* ]]; then
+            distribute=true
+          fi
+          printf 'allowed=%s\n' "$distribute" >> "$GITHUB_OUTPUT"
+      - name: Upload the verified development build
+        if: github.event.repository.private && github.event_name != 'pull_request' && steps.distribution.outputs.allowed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: target/macos-dev/Desktop-MCP-macOS-${{ matrix.arch }}.zip
+          archive: false
+          if-no-files-found: error

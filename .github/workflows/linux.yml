@@ -1,0 +1,246 @@
+name: Linux desktop tests
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/linux.yml
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - LICENSE
+      - assets/**
+      - cinnamon/**
+      - fixtures/**
+      - packaging/linux/**
+      - scripts/*x11*.py
+      - scripts/build-linux.sh
+      - scripts/linux-deb-preinst
+      - scripts/test-cinnamon-overview.sh
+      - scripts/test-linux-packaging.sh
+      - scripts/test-linux-install.sh
+      - scripts/test-installed-panel.py
+      - macos/third-party/OLLAMA_LICENSE
+      - src/**
+      - tests/**
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Install desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libclang-dev libgtk-4-dev \
+            libpipewire-0.3-dev libspa-0.2-dev librsvg2-common python3-gi gir1.2-gtk-3.0 \
+            xvfb xauth tigervnc-standalone-server at-spi2-core x11-utils x11-xkb-utils x11-xserver-utils
+      - name: Test X11 monitor selection
+        run: python3 scripts/test_capture_x11.py
+      - name: Update stable Rust
+        run: rustup update stable --no-self-update
+      - name: Build and test the desktop and Wayland features
+        run: |
+          # Ensure the real descendant cleanup tests run on this hosted Linux kernel.
+          test -r /proc/thread-self/children
+          cargo +stable test --locked --features desktop
+      - name: Test X11 input and warm capture on a virtual display
+        run: |
+          xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
+            export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
+            cargo +stable test --locked --features desktop x11_control_on_virtual_display -- --ignored
+            cargo +stable test --locked --features desktop x11_drag_moves_with_left_held_and_releases_when_interrupted -- --ignored
+            cargo +stable test --locked --features desktop x11_capture_on_virtual_display -- --ignored
+          '
+      - name: Test X11 keyboard layouts on a fresh virtual display
+        run: |
+          xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
+            export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY" DESKTOP_MCP_XVFB_LAYOUT_TEST=1
+            cargo +stable test --locked --features desktop x11_keyboard_text_on_virtual_display -- --ignored
+          '
+      - name: Test the source-built panel icon on a private bus and virtual display
+        run: |
+          cargo +stable build --locked --features desktop
+          dbus-run-session -- xvfb-run -a -s '-screen 0 800x600x24 -nolisten tcp' bash -eu -c '
+            export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
+            python3 scripts/test-x11-panel-icon.py target/debug/linux-desktop-mcp
+          '
+      - name: Test held-key ownership and cleanup on a fresh virtual display
+        run: |
+          export DESKTOP_MCP_KEY_HOLD_TEST_BINARY="$PWD/target/debug/linux-desktop-mcp"
+          dbus-run-session -- xvfb-run -a -s '-screen 0 800x600x24 -nolisten tcp' bash -eu -c '
+            export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
+            cargo +stable test --locked --features desktop key_holds_on_virtual_display -- --ignored
+          '
+      - name: Test Wayland portal cancellation and owner loss on a private bus
+        run: |
+          dbus-run-session -- bash -eu -c '
+            export DESKTOP_MCP_TEST_PORTAL_BUS="$DBUS_SESSION_BUS_ADDRESS" XDG_SESSION_TYPE=wayland
+            cargo +stable test --locked --features desktop wayland::startup_tests:: -- --ignored
+            cargo +stable test --locked --features desktop stalled_login_property -- --ignored
+          '
+      - name: Test X11 accessibility on a private bus and virtual display
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export GSETTINGS_BACKEND=memory
+          dbus-run-session -- xvfb-run -a -s '-screen 0 800x600x24 -nolisten tcp' bash -eu -c '
+            export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
+            cargo +stable test --locked --features desktop atspi_reads_only_visible_named_controls_on_virtual_display -- --ignored
+            cargo +stable test --locked --features desktop desktop_accessibility_button_explains_handoff -- --ignored
+          '
+      - name: Test Firefox accessibility on a fresh virtual display
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export GSETTINGS_BACKEND=memory
+          firefox --version
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
+            export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
+            cargo +stable test --locked --features desktop atspi_describes_and_clicks_named_web_controls -- --ignored --nocapture
+          '
+      - name: Test native GTK and Firefox workflows over MCP stdio
+        run: |
+          export GSETTINGS_BACKEND=memory
+          export DESKTOP_MCP_TEST_BIN="$PWD/target/debug/linux-desktop-mcp"
+          for test in \
+            native_firefox_selection_survives_copy_and_paste_over_stdio \
+            semantic_gtk_previews_over_stdio \
+            replacing_a_modal_or_provider_invalidates_gtk_references_over_stdio \
+            targeted_typing_stops_at_gtk_sibling_focus_change_over_stdio \
+            identical_gtk_window_geometry_requires_corroborated_focus_over_stdio \
+            large_article_named_controls_over_stdio \
+            desktop_overview_lists_visible_windows_over_stdio \
+            workflow_focus_context_binds_only_the_native_focused_client \
+            desktop_steps_firefox_form_over_stdio \
+            desktop_overview_clicks_unnamed_dock_button_over_stdio \
+            semantic_firefox_form_over_stdio
+          do
+            export XDG_RUNTIME_DIR="$(mktemp -d)"
+            dbus-run-session -- xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
+              export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
+              cargo +stable test --locked --features desktop "$1" -- --ignored --nocapture
+            ' stdio-test "$test"
+          done
+      - name: Check shared-output accessibility on two private RandR displays
+        run: DESKTOP_MCP_TEST_BIN="$PWD/target/debug/linux-desktop-mcp" python3 scripts/test-x11-multi-output.py
+      - name: Smoke-test X11 capture on a virtual display
+        env:
+          XDG_SESSION_TYPE: x11
+        run: |
+          cargo +stable build --locked --features x11
+          xvfb-run -a -s '-screen 0 1024x768x24' bash -eu -c '
+            target/debug/linux-desktop-mcp --list-x11-monitors | grep -Fx "0: 1024x768 at (0, 0)"
+            target/debug/linux-desktop-mcp --capture-x11 0 > "$RUNNER_TEMP/x11.png"
+          '
+          /usr/bin/python3 - "$RUNNER_TEMP/x11.png" <<'PYTHON'
+          import pathlib
+          import struct
+          import sys
+
+          png = pathlib.Path(sys.argv[1]).read_bytes()
+          assert png[:8] == bytes.fromhex("89504e470d0a1a0a")
+          assert struct.unpack(">II", png[16:24]) == (1024, 768)
+          PYTHON
+
+  package:
+    name: Ubuntu package (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install packaging and native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y appstream desktop-file-utils dpkg-dev libclang-dev libgtk-4-dev libpipewire-0.3-dev libspa-0.2-dev zstd
+      - name: Test concurrent builds and the legacy Ollama ownership migration
+        run: bash scripts/test-linux-packaging.sh
+      - name: Build two identifiable revisions for an upgrade
+        run: |
+          DESKTOP_MCP_DEB_REVISION=1 bash scripts/build-linux.sh
+          DESKTOP_MCP_DEB_REVISION=2 bash scripts/build-linux.sh
+      - name: Build the application package
+        id: app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          bash scripts/build-linux.sh
+          package_id=$(cargo pkgid --locked)
+          version=${package_id##*#}
+          version=${version##*@}
+          distribute=false
+          if [[ "${version%%+*}" != *-* && "$GITHUB_REF" != refs/tags/*-* ]]; then
+            distribute=true
+          fi
+          filename=$(find target/linux-dev -maxdepth 1 -name "linux-desktop-mcp_*+rev$(git rev-list --count HEAD)_$ARCH.deb" -printf '%f\n')
+          test -f "target/linux-dev/$filename"
+          printf 'filename=%s\ndistribute=%s\n' "$filename" "$distribute" >> "$GITHUB_OUTPUT"
+      - name: Verify the bundled Ollama package on a stable tag or manual run
+        id: companion
+        if: github.event.repository.private && (github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/tags/v') && steps.app.outputs.distribute == 'true'))
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          bash scripts/build-linux.sh --package
+          filename=$(find target/linux-dev -maxdepth 1 -name "linux-desktop-mcp-ollama_*_$ARCH.deb" -printf '%f\n')
+          test -f "target/linux-dev/$filename"
+          printf 'filename=%s\n' "$filename" >> "$GITHUB_OUTPUT"
+      - name: Install, upgrade, launch, relaunch and remove in a clean runtime image
+        env:
+          ARCH: ${{ matrix.arch }}
+          COMPANION: ${{ steps.companion.outputs.filename }}
+          APP: ${{ steps.app.outputs.filename }}
+        run: |
+          shopt -s nullglob
+          revisions=(target/linux-dev/linux-desktop-mcp_*+rev[12]_"$ARCH".deb)
+          test "${#revisions[@]}" = 2
+          packages=("/packages/${revisions[0]##*/}" "/packages/${revisions[1]##*/}")
+          if [[ -n "$COMPANION" ]]; then
+            packages+=("/packages/$COMPANION" "/packages/$APP")
+          fi
+          docker run --rm \
+            --mount "type=bind,source=$PWD/target/linux-dev,target=/packages,readonly" \
+            --mount "type=bind,source=$PWD/scripts,target=/checks,readonly" \
+            ubuntu:24.04 bash /checks/test-linux-install.sh "${packages[@]}"
+      - name: Prepare regular development artifacts
+        if: github.event.repository.private && github.event_name != 'pull_request' && steps.app.outputs.distribute == 'true'
+        env:
+          COMPANION: ${{ steps.companion.outputs.filename }}
+          APP: ${{ steps.app.outputs.filename }}
+        run: |
+          mkdir "$RUNNER_TEMP/linux-app"
+          cp "target/linux-dev/$APP" "$RUNNER_TEMP/linux-app/"
+          if [[ -n "$COMPANION" ]]; then
+            mkdir "$RUNNER_TEMP/linux-release"
+            cp "target/linux-dev/$APP" "target/linux-dev/$COMPANION" "$RUNNER_TEMP/linux-release/"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event.repository.private && github.event_name != 'pull_request' && steps.app.outputs.distribute == 'true'
+        with:
+          name: linux-desktop-mcp-ubuntu-24.04-${{ matrix.arch }}
+          path: ${{ runner.temp }}/linux-app/*.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event.repository.private && github.event_name != 'pull_request' && steps.app.outputs.distribute == 'true' && steps.companion.outcome == 'success'
+        with:
+          name: linux-bundled-install-test-${{ matrix.arch }}
+          path: ${{ runner.temp }}/linux-release/*.deb
+          if-no-files-found: error

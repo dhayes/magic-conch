@@ -1,0 +1,122 @@
+name: Linux developer preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_candidate:
+        description: Upload the candidate from a matching tag after redistribution review
+        type: boolean
+        default: false
+  push:
+    tags: ['v*-alpha.*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  preview:
+    name: Build and verify Ubuntu 24.04 amd64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version and candidate eligibility
+        env:
+          UPLOAD_CANDIDATE: ${{ inputs.upload_candidate }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]; then
+            printf 'Expected an alpha version in Cargo.toml.\n' >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            printf 'The tag must match Cargo.toml version v%s.\n' "$version" >&2
+            exit 1
+          fi
+          if [[ "$UPLOAD_CANDIDATE" == true ]]; then
+            if [[ "$GITHUB_REF" != "refs/tags/v$version" || ! -s packaging/linux/THIRD-PARTY-NOTICES ]]; then
+              printf 'Candidate upload requires a matching tag and reviewed packaging/linux/THIRD-PARTY-NOTICES.\n' >&2
+              exit 1
+            fi
+          fi
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+      - name: Install build dependencies and the pinned Rust toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends appstream build-essential desktop-file-utils dpkg-dev \
+            pkg-config libclang-dev libgtk-4-dev libpipewire-0.3-dev libspa-0.2-dev
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
+      - name: Audit Cargo.lock for known vulnerabilities
+        run: |
+          cargo install --locked cargo-audit --version 0.23.0
+          cargo audit
+      - name: Check formatting, lint and test the Rust builds
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets
+          cargo clippy --locked --all-targets --features desktop
+          cargo test --locked
+          cargo test --locked --features desktop
+      - name: Build the package and check repeat packaging
+        run: |
+          test "$(dpkg --print-architecture)" = amd64
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          DESKTOP_MCP_DEB_REVISION=$(git rev-list --count HEAD)
+          export SOURCE_DATE_EPOCH DESKTOP_MCP_DEB_REVISION
+          destination="$RUNNER_TEMP/linux-preview"
+          mkdir "$destination"
+          bash scripts/build-linux.sh
+          shopt -s nullglob
+          packages=(target/linux-dev/linux-desktop-mcp_*+rev"$DESKTOP_MCP_DEB_REVISION"_amd64.deb)
+          test "${#packages[@]}" = 1
+          cp "${packages[0]}" "$destination/"
+          package=${packages[0]##*/}
+          bash scripts/build-linux.sh
+          cmp "${packages[0]}" "$destination/$package"
+          {
+            printf 'repository=%s\n' "$GITHUB_REPOSITORY"
+            printf 'source_commit=%s\n' "$(git rev-parse HEAD)"
+            printf 'source_date_epoch=%s\n' "$SOURCE_DATE_EPOCH"
+            printf 'target=Ubuntu 24.04 amd64\n'
+            printf 'deb_version=%s\n' "$(dpkg-deb -f "$destination/$package" Version)"
+            rustc --version --verbose
+            cargo --version
+            dpkg-query -W -f='${Package}=${Version}\n' dpkg libclang-dev libgtk-4-dev libpipewire-0.3-dev libspa-0.2-dev
+          } > "$destination/BUILD-INFO.txt"
+          files=("$package" BUILD-INFO.txt)
+          if [[ -f packaging/linux/THIRD-PARTY-NOTICES ]]; then
+            cp packaging/linux/THIRD-PARTY-NOTICES "$destination/"
+            files+=(THIRD-PARTY-NOTICES)
+          fi
+          cd "$destination"
+          sha256sum "${files[@]}" > SHA256SUMS
+      - name: Install, launch, relaunch and remove the exact candidate on clean Ubuntu
+        run: |
+          destination="$RUNNER_TEMP/linux-preview"
+          cd "$destination"
+          sha256sum --check --strict SHA256SUMS
+          shopt -s nullglob
+          packages=(linux-desktop-mcp_*_amd64.deb)
+          test "${#packages[@]}" = 1
+          docker run --rm \
+            --mount "type=bind,source=$destination,target=/preview,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/scripts,target=/checks,readonly" \
+            ubuntu:24.04 bash /checks/test-linux-install.sh "/preview/${packages[0]}"
+          sha256sum --check --strict SHA256SUMS
+      - name: Upload the verified candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-desktop-mcp-preview-ubuntu-24.04-amd64
+          path: ${{ runner.temp }}/linux-preview/
+          if-no-files-found: error
+          compression-level: 0
