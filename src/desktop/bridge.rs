@@ -609,7 +609,8 @@ pub(super) mod tests {
             let (client, mut panel) = UnixStream::pair()?;
             let serve = async {
                 let request = receive_message(&mut panel).await?;
-                controller.respond(request, &mut panel).await
+                // Keep the full request router out of the round-trip future's stack frame.
+                Box::pin(controller.respond(request, &mut panel)).await
             };
             let mut submitted = false;
             let call = exchange(request, std::future::ready(Ok(client)), &mut submitted);
