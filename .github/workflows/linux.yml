@@ -96,6 +96,7 @@ jobs:
             export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
             cargo +stable test --locked --features desktop atspi_reads_only_visible_named_controls_on_virtual_display -- --ignored
             cargo +stable test --locked --features desktop desktop_accessibility_button_explains_handoff -- --ignored
+            cargo +stable test --locked --features desktop client_setup_copies_both_commands_on_virtual_display -- --ignored
           '
       - name: Test Firefox accessibility on a fresh virtual display
         run: |

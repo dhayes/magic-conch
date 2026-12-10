@@ -15,7 +15,7 @@ dpkg --print-architecture
 
 ### Build from source
 
-From a local checkout or an extracted source archive, install the GTK build dependencies and build with the desktop feature. Use the absolute path to `target/debug/linux-desktop-mcp` in the registration command below. Launch the same executable with `--desktop-ui`. [Build and launch commands](docs/development.md#build-and-test)
+Clone [Magic Conch](https://github.com/dhayes/magic-conch) or extract a source archive. Install the GTK build dependencies, build with the desktop feature, and launch the resulting executable with `--desktop-ui`. The running panel supplies the client command for that build. [Build and launch commands](docs/development.md#build-and-test)
 
 ### Use a preview package
 
@@ -28,23 +28,10 @@ sha256sum --check --strict SHA256SUMS && sudo apt install ./linux-desktop-mcp_*_
 ## Quick start
 
 1. Launch the panel using your installed app or source build. Close unrelated windows and disable notifications on the selected display. For this exercise, leave local descriptions off and use **Open input test window** in the **Sharing** tab to open a scratch window.
-2. Register the server with one client. Run the Claude Code command from the project where you intend to use it.
-
-   **Claude Code**
-
-   ```sh
-   claude mcp add --transport stdio --scope local linux-desktop -- /usr/bin/linux-desktop-mcp --desktop-mcp
-   ```
-
-   **Codex**
-
-   ```sh
-   codex mcp add linux-desktop -- /usr/bin/linux-desktop-mcp --desktop-mcp
-   ```
-
-3. In the panel, select the display with the test window, leave **Allow keyboard and pointer control for this session** unchecked, and click **Start sharing**.
-4. Open a fresh session in your client and ask it to use `linux-desktop` to check `desktop_status` and take one screenshot. Status should report `sharing` with source `monitor` and control state `view_only`. The screenshot should show **Desktop input test** on the display you selected.
-5. Click **Stop sharing**. Ask the client to check status again. Expect `disconnected` and a fresh screenshot request to fail.
+2. On the **Sharing** tab, expand **Connect an MCP client**, choose Codex or Claude Code, and copy the registration command. Run it in a terminal. For Claude Code, use the directory of the project where you want desktop access. Open a new client session.
+3. Before granting access, ask the client to call `linux-desktop`’s `desktop_status`. A reachable, idle panel reports `disconnected` with `reason: sharing_inactive`. If it reports another reason, follow the returned guidance or see [client setup and troubleshooting](docs/local-clients.md#register-the-live-desktop).
+4. Select the display with **Desktop input test**, leave **Allow keyboard and pointer control for this session** unchecked, and click **Start sharing**. Bring the test window into view. Ask the client to take one screenshot and read the **Clicks** counter without changing it. The screenshot includes the selected display.
+5. Click **Stop sharing**. Ask for status and another screenshot. Status should return to `disconnected`, and the screenshot request should return an error without an image.
 
 For input, start a new grant from the panel. Your mouse or keyboard pauses assistant input during a control grant, and **Stop sharing** revokes access. [Supervised click and typing exercise](docs/user-guide.md#try-optional-input-on-x11) · [Client setup and troubleshooting](docs/local-clients.md)
 
