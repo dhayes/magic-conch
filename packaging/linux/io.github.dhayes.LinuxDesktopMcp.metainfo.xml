@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dhayes.LinuxDesktopMcp</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Linux Desktop MCP</name>
+  <summary>Share a display with a local MCP client</summary>
+  <developer id="io.github.dhayes">
+    <name>Linux Desktop MCP maintainers</name>
+  </developer>
+  <description>
+    <p>
+      Choose a display and share it with a trusted local Model Context Protocol
+      client. The desktop panel shows when sharing is active and provides a
+      Stop sharing button.
+    </p>
+    <p>
+      Sharing starts in view-only mode unless you enable control. Clients can
+      request screenshots and, with explicit control permission, send mouse and
+      keyboard input. An optional local Ollama model can describe the display.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.dhayes.LinuxDesktopMcp.desktop</launchable>
+  <url type="homepage">https://github.com/dhayes/linux-desktop-mcp</url>
+  <url type="bugtracker">https://github.com/dhayes/linux-desktop-mcp/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

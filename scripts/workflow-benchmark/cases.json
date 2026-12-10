@@ -1,0 +1,12 @@
+[
+  {"id":"01-article","apps":["firefox","xed"],"tiles":["Field Guide","Notes"],"goal":"Open the field guide in Firefox. Copy its fifth prose paragraph through the UI and paste it into Notes. Save Notes and minimize the editor."},
+  {"id":"02-edit","apps":["xed"],"tiles":["Memo"],"goal":"Open the shipping memo in Text Editor. Change the delivery day from Monday to Thursday, leave the rest of the memo intact, and save it."},
+  {"id":"03-files","apps":["nemo"],"tiles":["Project Files"],"goal":"Open Project Files in the file manager. Rename draft.txt to agenda.txt and move it into the Meeting folder. Leave the other files alone."},
+  {"id":"04-calculate","apps":["gnome-calculator","xed"],"tiles":["Calculator","Notes"],"goal":"Open Calculator and work out 27 times 43. Copy the result into Notes, then save Notes."},
+  {"id":"05-image","apps":["xviewer","xed"],"tiles":["Signal Card","Notes"],"goal":"Open the Signal Card in Image Viewer. In Notes, write the color and shape of the symbol inside the black border, then save."},
+  {"id":"06-archive","apps":["file-roller"],"tiles":["Parcel Archive"],"goal":"Open the Parcel Archive in Archive Manager. Extract the archive into the empty Unpacked folder in your home directory."},
+  {"id":"07-document","apps":["xreader","xed"],"tiles":["Route Book","Notes"],"goal":"Open the Route Book in Document Viewer. Find the inspection code on page two and enter just that code in Notes. Save Notes."},
+  {"id":"08-form","apps":["firefox"],"tiles":["Workshop Registration"],"goal":"Open Workshop Registration in Firefox. Register Morgan Lee for the Afternoon session, opt in to reminders, and submit once."},
+  {"id":"09-handoff","apps":["nemo","xed"],"tiles":["Project Files","Checklist"],"shell":"disabled","goal":"Open Project Files in the file manager and check the name of the .csv file. Open Checklist in Text Editor, append that filename on the empty last line, save it and minimize the editor."},
+  {"id":"10-rotate","apps":["drawing"],"tiles":["Orientation Card"],"shell":"disabled","goal":"Open the Orientation Card in Drawing. Rotate the image clockwise by 90 degrees and save it back to the same file."}
+]

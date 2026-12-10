@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Native Firefox copy scratch</title>
+<style>
+  body { margin: 24px; font: 16px sans-serif; }
+  label, textarea { display: block; }
+  textarea { width: 540px; height: 80px; margin: 4px 0 125px; caret-color: transparent; }
+  #seed { background: #eebe7e; }
+  #paste { background: #b3ebd6; }
+  a { display: inline-block; padding: 8px; background: #e0bff1; }
+</style>
+<h1>Scratch clipboard</h1>
+<label for="seed">Clipboard seed</label>
+<textarea id="seed">Private clipboard sentinel 8bc1</textarea>
+<label for="paste">Pasted text</label>
+<textarea id="paste"></textarea>
+<a href="/passage" target="_blank" rel="noopener">Open the passage</a>
+<script>
+  const paste = document.querySelector('#paste');
+  paste.addEventListener('input', () => {
+    fetch('/pasted', { method: 'POST', body: paste.value });
+  });
+</script>
+</html>

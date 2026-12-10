@@ -1,0 +1,6 @@
+{
+  "uuid": "linux-desktop-mcp-overview@desktop-mcp",
+  "name": "Linux Desktop MCP Overview",
+  "description": "Lets Linux Desktop MCP identify visible controls on the Cinnamon panel.",
+  "cinnamon-version": ["6.6"]
+}

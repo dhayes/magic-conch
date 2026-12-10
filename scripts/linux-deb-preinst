@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+case "${1-}:${2-}" in
+    upgrade:*+ollama*)
+        # A legacy bundled build owns the runtime files. Let dpkg transfer
+        # ownership to the companion before unpacking this app-only upgrade.
+        status=$(dpkg-query --admindir="${DPKG_ADMINDIR:-/var/lib/dpkg}" \
+            -W -f='${db:Status-Status}' linux-desktop-mcp-ollama 2>/dev/null || true)
+        if [ "$status" != installed ]; then
+            printf '%s\n' 'Install linux-desktop-mcp-ollama first to keep the runtime from the previous bundled build.' >&2
+            exit 1
+        fi
+        ;;
+esac

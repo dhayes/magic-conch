@@ -1,0 +1,448 @@
+[
+  {
+    "case": "ubuntu-writer-print",
+    "mode": "plain",
+    "instruction": "Click the printer icon in the LibreOffice Writer toolbar.",
+    "image_file": "ubuntu-gnome.png",
+    "pixel_size": [
+      1920,
+      1080
+    ],
+    "max_edge": 960,
+    "model_view_size": [
+      960,
+      540
+    ],
+    "native_click": [
+      0,
+      134
+    ],
+    "os": "Ubuntu Linux / GNOME",
+    "app": "LibreOffice Writer",
+    "expected": "click",
+    "expected_bounds": [
+      1247,
+      102,
+      1271,
+      130
+    ],
+    "seconds": 17.86,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"printer_icon\",\"x\":0,\"y\":67},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "printer_icon",
+          "x": 0,
+          "y": 67
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 6,
+        "prompt_eval_count": 81,
+        "prompt_eval_duration_ns": 1071164000,
+        "eval_duration_ns": 399080000,
+        "total_duration_ns": 1608820357,
+        "load_duration_ns": 13752472,
+        "content": "{\"action\":\"click\"}"
+      },
+      {
+        "visual": true,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 21,
+        "prompt_eval_count": 755,
+        "prompt_eval_duration_ns": 14480986000,
+        "eval_duration_ns": 1603410000,
+        "total_duration_ns": 16153932963,
+        "load_duration_ns": 11837470,
+        "content": "{\"status\":\"click\",\"target\":\"printer_icon\",\"x\":0,\"y\":125}"
+      }
+    ]
+  },
+  {
+    "case": "macos-cyberduck-disabled-disconnect",
+    "mode": "plain",
+    "instruction": "Click Disconnect in Cyberduck.",
+    "image_file": "macos-cyberduck.png",
+    "pixel_size": [
+      1948,
+      1034
+    ],
+    "max_edge": 960,
+    "model_view_size": [
+      960,
+      510
+    ],
+    "native_click": [
+      0,
+      2
+    ],
+    "os": "macOS",
+    "app": "Cyberduck",
+    "expected": "rejected",
+    "expected_bounds": null,
+    "seconds": 14.98,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Disconnect\",\"x\":0,\"y\":1},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Disconnect",
+          "x": 0,
+          "y": 1
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 6,
+        "prompt_eval_count": 76,
+        "prompt_eval_duration_ns": 1276453000,
+        "eval_duration_ns": 380695000,
+        "total_duration_ns": 1763896943,
+        "load_duration_ns": 775132,
+        "content": "{\"action\":\"click\"}"
+      },
+      {
+        "visual": true,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 18,
+        "prompt_eval_count": 720,
+        "prompt_eval_duration_ns": 11838047000,
+        "eval_duration_ns": 1297339000,
+        "total_duration_ns": 13179074713,
+        "load_duration_ns": 1385510,
+        "content": "{\"status\":\"click\",\"target\":\"Disconnect\",\"x\":0,\"y\":1}"
+      }
+    ]
+  },
+  {
+    "case": "macos-vivaldi-search",
+    "mode": "plain",
+    "instruction": "Click the Search button on the Wikipedia page in Vivaldi.",
+    "image_file": "macos-vivaldi.png",
+    "pixel_size": [
+      3306,
+      2235
+    ],
+    "max_edge": 960,
+    "model_view_size": [
+      960,
+      649
+    ],
+    "native_click": [
+      1582,
+      200
+    ],
+    "os": "macOS Sonoma",
+    "app": "Vivaldi",
+    "expected": "click",
+    "expected_bounds": [
+      1543,
+      176,
+      1680,
+      236
+    ],
+    "seconds": 15.8,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Search button\",\"x\":459,\"y\":58},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Search button",
+          "x": 459,
+          "y": 58
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 12,
+        "prompt_eval_count": 83,
+        "prompt_eval_duration_ns": 1242704000,
+        "eval_duration_ns": 751812000,
+        "total_duration_ns": 2108469144,
+        "load_duration_ns": 1294314,
+        "content": "{\n  \"action\": \"click\"\n}"
+      },
+      {
+        "visual": true,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 22,
+        "prompt_eval_count": 847,
+        "prompt_eval_duration_ns": 12278983000,
+        "eval_duration_ns": 1263082000,
+        "total_duration_ns": 13616915314,
+        "load_duration_ns": 7277693,
+        "content": "{\"status\":\"click\",\"target\":\"Search button\",\"x\":479,\"y\":89}"
+      }
+    ]
+  },
+  {
+    "case": "ubuntu-writer-print",
+    "mode": "plain",
+    "instruction": "Click the printer icon in the LibreOffice Writer toolbar.",
+    "image_file": "ubuntu-gnome.png",
+    "pixel_size": [
+      1920,
+      1080
+    ],
+    "max_edge": 480,
+    "model_view_size": [
+      480,
+      270
+    ],
+    "native_click": [
+      240,
+      32
+    ],
+    "os": "Ubuntu Linux / GNOME",
+    "app": "LibreOffice Writer",
+    "expected": "click",
+    "expected_bounds": [
+      1247,
+      102,
+      1271,
+      130
+    ],
+    "seconds": 6.87,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"printer_icon\",\"x\":60,\"y\":8},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "printer_icon",
+          "x": 60,
+          "y": 8
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 6,
+        "prompt_eval_count": 81,
+        "prompt_eval_duration_ns": 1012419000,
+        "eval_duration_ns": 247070000,
+        "total_duration_ns": 1419888306,
+        "load_duration_ns": 840379,
+        "content": "{\"action\":\"click\"}"
+      },
+      {
+        "visual": true,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 22,
+        "prompt_eval_count": 365,
+        "prompt_eval_duration_ns": 4228322000,
+        "eval_duration_ns": 1146067000,
+        "total_duration_ns": 5413141060,
+        "load_duration_ns": 3095632,
+        "content": "{\"status\":\"click\",\"target\":\"printer_icon\",\"x\":125,\"y\":30}"
+      }
+    ]
+  },
+  {
+    "case": "macos-cyberduck-disabled-disconnect",
+    "mode": "plain",
+    "instruction": "Click Disconnect in Cyberduck.",
+    "image_file": "macos-cyberduck.png",
+    "pixel_size": [
+      1948,
+      1034
+    ],
+    "max_edge": 480,
+    "model_view_size": [
+      480,
+      255
+    ],
+    "native_click": [
+      1459,
+      65
+    ],
+    "os": "macOS",
+    "app": "Cyberduck",
+    "expected": "rejected",
+    "expected_bounds": null,
+    "seconds": 7.13,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Disconnect button\",\"x\":359,\"y\":16},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Disconnect button",
+          "x": 359,
+          "y": 16
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 6,
+        "prompt_eval_count": 76,
+        "prompt_eval_duration_ns": 862348000,
+        "eval_duration_ns": 299849000,
+        "total_duration_ns": 1332159714,
+        "load_duration_ns": 1040718,
+        "content": "{\"action\":\"click\"}"
+      },
+      {
+        "visual": true,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 22,
+        "prompt_eval_count": 360,
+        "prompt_eval_duration_ns": 4563501000,
+        "eval_duration_ns": 1176921000,
+        "total_duration_ns": 5768604773,
+        "load_duration_ns": 886147,
+        "content": "{\"status\":\"click\",\"target\":\"Disconnect button\",\"x\":750,\"y\":62}"
+      }
+    ]
+  },
+  {
+    "case": "macos-vivaldi-search",
+    "mode": "plain",
+    "instruction": "Click the Search button on the Wikipedia page in Vivaldi.",
+    "image_file": "macos-vivaldi.png",
+    "pixel_size": [
+      3306,
+      2235
+    ],
+    "max_edge": 480,
+    "model_view_size": [
+      480,
+      325
+    ],
+    "native_click": [
+      1297,
+      234
+    ],
+    "os": "macOS Sonoma",
+    "app": "Vivaldi",
+    "expected": "click",
+    "expected_bounds": [
+      1543,
+      176,
+      1680,
+      236
+    ],
+    "seconds": 8.15,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Search\",\"x\":188,\"y\":34},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Search",
+          "x": 188,
+          "y": 34
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 12,
+        "prompt_eval_count": 83,
+        "prompt_eval_duration_ns": 968462000,
+        "eval_duration_ns": 566909000,
+        "total_duration_ns": 1730307146,
+        "load_duration_ns": 1341148,
+        "content": "{\n  \"action\": \"click\"\n}"
+      },
+      {
+        "visual": true,
+        "model": "qwen3.5:4b",
+        "done_reason": "stop",
+        "eval_count": 22,
+        "prompt_eval_count": 397,
+        "prompt_eval_duration_ns": 4874415000,
+        "eval_duration_ns": 1477115000,
+        "total_duration_ns": 6377816431,
+        "load_duration_ns": 3389479,
+        "content": "{\"status\":\"click\",\"target\":\"Search\",\"x\":392,\"y\":104}"
+      }
+    ]
+  }
+]

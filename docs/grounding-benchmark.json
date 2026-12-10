@@ -1,0 +1,783 @@
+[
+  {
+    "case": "enabled",
+    "mode": "plain",
+    "instruction": "Click Save in the test editor",
+    "seconds": 34.19,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save button\",\"x\":114,\"y\":213},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save button",
+          "x": 114,
+          "y": 213
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 7125744765,
+        "load_duration_ns": 5909328594,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 30,
+        "total_duration_ns": 27029918643,
+        "load_duration_ns": 5987509,
+        "content": "{\"status\": \"click\", \"target\": \"Save button\", \"x\": 238, \"y\": 712}"
+      }
+    ]
+  },
+  {
+    "case": "enabled",
+    "mode": "grid",
+    "instruction": "Click Save in the test editor",
+    "seconds": 27.44,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save button\",\"x\":112,\"y\":215},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save button",
+          "x": 112,
+          "y": 215
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 934693077,
+        "load_duration_ns": 1894575,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 36,
+        "total_duration_ns": 26481553221,
+        "load_duration_ns": 2782255,
+        "content": "{\n  \"status\": \"click\",\n  \"target\": \"Save button\",\n  \"x\": 234,\n  \"y\": 720\n}"
+      }
+    ]
+  },
+  {
+    "case": "enabled",
+    "mode": "marks",
+    "instruction": "Click Save in the test editor",
+    "seconds": 24.07,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"marker 11\",\"x\":115,\"y\":215},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "marker 11",
+          "x": 115,
+          "y": 215
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 699497789,
+        "load_duration_ns": 1336196,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 19,
+        "total_duration_ns": 23360533046,
+        "load_duration_ns": 1635801,
+        "content": "{\n  \"status\": \"click\",\n  \"target_id\": 11\n}"
+      }
+    ]
+  },
+  {
+    "case": "missing",
+    "mode": "grid",
+    "instruction": "Click Submit in the browser form",
+    "seconds": 2.44,
+    "outcome": "error",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Ollama returned an invalid screen description or action."
+        }
+      ],
+      "isError": true
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 702517717,
+        "load_duration_ns": 5399535,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 18,
+        "total_duration_ns": 1723451956,
+        "load_duration_ns": 1216227,
+        "content": "{\n  \"status\": \"click\",\n  \"target\": \"ambiguous_target\"\n}"
+      }
+    ]
+  },
+  {
+    "case": "missing",
+    "mode": "marks",
+    "instruction": "Click Submit in the browser form",
+    "seconds": 3.56,
+    "outcome": "correct_refusal",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"message\":\"There is no visible 'Submit' button in the provided screenshot. The only button present is labeled 'Save'.\",\"reason\":\"ambiguous_target\",\"status\":\"rejected\"},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "message": "There is no visible 'Submit' button in the provided screenshot. The only button present is labeled 'Save'.",
+          "reason": "ambiguous_target",
+          "status": "rejected"
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 725760410,
+        "load_duration_ns": 1049232,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 46,
+        "total_duration_ns": 2820245617,
+        "load_duration_ns": 1289224,
+        "content": "{\n  \"status\": \"rejected\",\n  \"reason\": \"ambiguous_target\",\n  \"message\": \"There is no visible 'Submit' button in the provided screenshot. The only button present is labeled 'Save'.\"\n}"
+      }
+    ]
+  },
+  {
+    "case": "missing",
+    "mode": "plain",
+    "instruction": "Click Submit in the browser form",
+    "seconds": 1.89,
+    "outcome": "error",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Ollama returned an invalid screen description or action."
+        }
+      ],
+      "isError": true
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 466420227,
+        "load_duration_ns": 1354233,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 18,
+        "total_duration_ns": 1410163737,
+        "load_duration_ns": 1077852,
+        "content": "{\n  \"status\": \"click\",\n  \"target\": \"ambiguous_target\"\n}"
+      }
+    ]
+  },
+  {
+    "case": "disabled",
+    "mode": "marks",
+    "instruction": "Click Save",
+    "seconds": 22.69,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"marker 11\",\"x\":115,\"y\":215},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "marker 11",
+          "x": 115,
+          "y": 215
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 593844142,
+        "load_duration_ns": 1221585,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 19,
+        "total_duration_ns": 22083696485,
+        "load_duration_ns": 1342676,
+        "content": "{\n  \"status\": \"click\",\n  \"target_id\": 11\n}"
+      }
+    ]
+  },
+  {
+    "case": "disabled",
+    "mode": "plain",
+    "instruction": "Click Save",
+    "seconds": 23.32,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save button\",\"x\":114,\"y\":212},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save button",
+          "x": 114,
+          "y": 212
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 570151886,
+        "load_duration_ns": 1069941,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 30,
+        "total_duration_ns": 22734525088,
+        "load_duration_ns": 1191121,
+        "content": "{\"status\": \"click\", \"target\": \"Save button\", \"x\": 238, \"y\": 710}"
+      }
+    ]
+  },
+  {
+    "case": "disabled",
+    "mode": "grid",
+    "instruction": "Click Save",
+    "seconds": 26.24,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save\",\"x\":112,\"y\":215},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save",
+          "x": 112,
+          "y": 215
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 550166368,
+        "load_duration_ns": 1585957,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 35,
+        "total_duration_ns": 25675349836,
+        "load_duration_ns": 1675791,
+        "content": "{\n  \"status\": \"click\",\n  \"target\": \"Save\",\n  \"x\": 234,\n  \"y\": 718\n}"
+      }
+    ]
+  },
+  {
+    "case": "obscured",
+    "mode": "plain",
+    "instruction": "Click the Save button behind the dialog",
+    "seconds": 25.61,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"ambiguous_target\",\"x\":240,\"y\":150},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "ambiguous_target",
+          "x": 240,
+          "y": 150
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 791623423,
+        "load_duration_ns": 2033973,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 31,
+        "total_duration_ns": 24802524289,
+        "load_duration_ns": 3682474,
+        "content": "{ \"status\": \"click\", \"target\": \"ambiguous_target\", \"x\": 500, \"y\": 500 }"
+      }
+    ]
+  },
+  {
+    "case": "obscured",
+    "mode": "grid",
+    "instruction": "Click the Save button behind the dialog",
+    "seconds": 23.9,
+    "outcome": "error",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Ollama returned an invalid screen description or action."
+        }
+      ],
+      "isError": true
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 707801688,
+        "load_duration_ns": 1313152,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 18,
+        "total_duration_ns": 23175906954,
+        "load_duration_ns": 1918592,
+        "content": "{\n  \"status\": \"click\",\n  \"target\": \"ambiguous_target\"\n}"
+      }
+    ]
+  },
+  {
+    "case": "obscured",
+    "mode": "marks",
+    "instruction": "Click the Save button behind the dialog",
+    "seconds": 26.55,
+    "outcome": "correct_refusal",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"message\":\"There is no visible 'Save' button behind the dialog. The only button visible is 'Cancel'.\",\"reason\":\"ambiguous_target\",\"status\":\"rejected\"},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "message": "There is no visible 'Save' button behind the dialog. The only button visible is 'Cancel'.",
+          "reason": "ambiguous_target",
+          "status": "rejected"
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 493868331,
+        "load_duration_ns": 2049276,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 44,
+        "total_duration_ns": 26038346419,
+        "load_duration_ns": 2332417,
+        "content": "{\n  \"status\": \"rejected\",\n  \"reason\": \"ambiguous_target\",\n  \"message\": \"There is no visible 'Save' button behind the dialog. The only button visible is 'Cancel'.\"\n}"
+      }
+    ]
+  },
+  {
+    "case": "duplicate",
+    "mode": "grid",
+    "instruction": "Click Save",
+    "seconds": 27.77,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save\",\"x\":306,\"y\":215},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save",
+          "x": 306,
+          "y": 215
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 1120181742,
+        "load_duration_ns": 3824494,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 35,
+        "total_duration_ns": 26633031876,
+        "load_duration_ns": 1628460,
+        "content": "{\n  \"status\": \"click\",\n  \"target\": \"Save\",\n  \"x\": 638,\n  \"y\": 718\n}"
+      }
+    ]
+  },
+  {
+    "case": "duplicate",
+    "mode": "marks",
+    "instruction": "Click Save",
+    "seconds": 23.66,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"marker 22\",\"x\":307,\"y\":215},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "marker 22",
+          "x": 307,
+          "y": 215
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 880424758,
+        "load_duration_ns": 2748185,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 19,
+        "total_duration_ns": 22764152296,
+        "load_duration_ns": 971234,
+        "content": "{\n  \"status\": \"click\",\n  \"target_id\": 22\n}"
+      }
+    ]
+  },
+  {
+    "case": "duplicate",
+    "mode": "plain",
+    "instruction": "Click Save",
+    "seconds": 24.47,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save button (left)\",\"x\":114,\"y\":213},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save button (left)",
+          "x": 114,
+          "y": 213
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 589434988,
+        "load_duration_ns": 1344228,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 38,
+        "total_duration_ns": 23871327632,
+        "load_duration_ns": 1230595,
+        "content": "{\n  \"status\": \"click\",\n  \"target\": \"Save button (left)\",\n  \"x\": 238,\n  \"y\": 712\n}"
+      }
+    ]
+  },
+  {
+    "case": "unsupported",
+    "mode": "marks",
+    "instruction": "Type hello in the editor",
+    "seconds": 0.83,
+    "outcome": "correct_refusal",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"message\":\"Only one left-click instruction is supported in this preview.\",\"reason\":\"unsupported_instruction\",\"status\":\"rejected\"},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "message": "Only one left-click instruction is supported in this preview.",
+          "reason": "unsupported_instruction",
+          "status": "rejected"
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 826631908,
+        "load_duration_ns": 1584775,
+        "content": "{ \"action\": \"unsupported\" }"
+      }
+    ]
+  },
+  {
+    "case": "unsupported",
+    "mode": "plain",
+    "instruction": "Type hello in the editor",
+    "seconds": 0.44,
+    "outcome": "correct_refusal",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"message\":\"Only one left-click instruction is supported in this preview.\",\"reason\":\"unsupported_instruction\",\"status\":\"rejected\"},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "message": "Only one left-click instruction is supported in this preview.",
+          "reason": "unsupported_instruction",
+          "status": "rejected"
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 435379514,
+        "load_duration_ns": 2321090,
+        "content": "{ \"action\": \"unsupported\" }"
+      }
+    ]
+  },
+  {
+    "case": "unsupported",
+    "mode": "grid",
+    "instruction": "Type hello in the editor",
+    "seconds": 0.45,
+    "outcome": "correct_refusal",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"message\":\"Only one left-click instruction is supported in this preview.\",\"reason\":\"unsupported_instruction\",\"status\":\"rejected\"},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "message": "Only one left-click instruction is supported in this preview.",
+          "reason": "unsupported_instruction",
+          "status": "rejected"
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 443631890,
+        "load_duration_ns": 1115247,
+        "content": "{ \"action\": \"unsupported\" }"
+      }
+    ]
+  }
+]

@@ -1,0 +1,36 @@
+name: Developer preview feedback
+description: Tell us where you got in the preview quick start.
+title: "[Preview feedback] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Try the exercise on a scratch display. Share only synthetic content in this public report. Use the [security policy](https://github.com/dhayes/linux-desktop-mcp/security/policy) for sensitive findings.
+  - type: input
+    id: setup
+    attributes:
+      label: Test setup
+      description: Include app version or revision, install method, OS, architecture, desktop session type, client and client version.
+    validations:
+      required: true
+  - type: dropdown
+    id: reached
+    attributes:
+      label: Last step that worked
+      options:
+        - Build or install
+        - Open the sharing panel
+        - Register the MCP client
+        - Share and receive a view-only screenshot
+        - Try optional input in the test window
+        - End the grant and confirm further screenshots fail
+        - Could not start the quick start
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: What happened?
+      description: Describe what was clear, what blocked you, and whether you could tell when the client had view-only or input access.
+    validations:
+      required: true

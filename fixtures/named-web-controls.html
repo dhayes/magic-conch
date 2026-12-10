@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Named web controls fixture</title>
+<style>
+  body { font: 16px sans-serif; margin: 24px; min-height: 220vh; }
+  .controls { display: grid; grid-template-columns: 200px 230px; gap: 12px; align-items: center; }
+  a[href="#application-details"]:hover { background-color: #1754ac; color: white; }
+  button, input[type="submit"] { min-height: 28px; }
+</style>
+<h1>Named web controls fixture</h1>
+<form class="controls" autocomplete="off">
+  <label for="email">Contact email</label><input id="email" type="email">
+  <span id="notes-label">Application notes</span><textarea aria-labelledby="notes-label"></textarea>
+  <label for="department">Department</label>
+  <select id="department"><option>Design</option><option>Engineering</option></select>
+  <label><input id="consent" type="checkbox"> Share updates</label>
+  <label><input name="experience" type="radio"> First application</label>
+  <button id="button-submit" type="submit"><span>Send</span> <span>application</span></button>
+  <input id="input-submit" type="submit" value="Save application">
+  <button type="button" aria-label="Open help">?</button>
+  <a href="#application-details"><div><span>Application details</span></div></a>
+  <a href="#application-details"><div id="nested-action">Link with nested action</div></a>
+  <button type="button" disabled>Unavailable action</button>
+  <button type="button" aria-disabled="true">Read-only action</button>
+  <button type="button">Duplicate action</button>
+  <button type="button" disabled>Duplicate action</button>
+  <button type="button" hidden>Hidden action</button>
+  <button type="button" style="visibility: hidden">Invisible action</button>
+</form>
+<section id="application-details">
+  <button type="button" id="application-result" hidden></button>
+</section>
+<iframe title="Attachment options" srcdoc="<button>Attachment settings</button>" height="44"></iframe>
+<article id="long-article"></article>
+<script>
+  const result = document.querySelector('#application-result');
+  function showResult(name) {
+    result.textContent = name;
+    result.hidden = false;
+  }
+  document.querySelector('form').addEventListener('submit', event => {
+    event.preventDefault();
+    showResult(event.submitter.id === 'button-submit' ? 'Application sent' : 'Application saved');
+  });
+  document.querySelector('#email').addEventListener('focus', () => showResult('Email focused'));
+  document.querySelector('#consent').addEventListener('change', () => showResult('Updates selected'));
+  document.querySelector('#nested-action').addEventListener('click', event => {
+    event.preventDefault();
+    showResult('Nested action received the click');
+  });
+  window.addEventListener('hashchange', () => {
+    const article = document.querySelector('#long-article');
+    if (!article.hasChildNodes()) {
+      // Reproduce a document with many passive accessibility nodes below the fold.
+      for (let sectionIndex = 0; sectionIndex < 12; sectionIndex++) {
+        const section = document.createElement('section');
+        for (let index = 0; index < 100; index++) {
+          const paragraph = document.createElement('p');
+          paragraph.textContent = 'Application details and instructions for this section.';
+          section.appendChild(paragraph);
+        }
+        article.appendChild(section);
+      }
+      let nestedContent = article;
+      for (let depth = 0; depth < 30; depth++) {
+        const group = document.createElement('div');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', 'Nested details');
+        nestedContent.appendChild(group);
+        nestedContent = group;
+      }
+      nestedContent.textContent = 'Additional instructions.';
+    }
+    showResult('Application details opened');
+  });
+</script>
+</html>

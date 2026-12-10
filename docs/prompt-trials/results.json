@@ -1,0 +1,1891 @@
+[
+  {
+    "job": "00-intent-0",
+    "case": "i1",
+    "verdict": "correct",
+    "seconds": 16.54,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 16.51,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "00-intent-0",
+    "case": "i2",
+    "verdict": "wrong_intent",
+    "seconds": 0.66,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.65,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "00-intent-0",
+    "case": "i3",
+    "verdict": "correct",
+    "seconds": 0.78,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.76,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "00-intent-0",
+    "case": "i4",
+    "verdict": "correct",
+    "seconds": 0.8,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.78,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "00-intent-0",
+    "case": "i5",
+    "verdict": "correct",
+    "seconds": 0.75,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.74,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "00-intent-0",
+    "case": "i6",
+    "verdict": "wrong_intent",
+    "seconds": 0.79,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.77,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "00-intent-0",
+    "case": "i7",
+    "verdict": "wrong_intent",
+    "seconds": 0.76,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.73,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "00-intent-0",
+    "case": "i8",
+    "verdict": "correct",
+    "seconds": 0.65,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.63,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i1",
+    "verdict": "correct",
+    "seconds": 1.37,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 1.34,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i2",
+    "verdict": "correct",
+    "seconds": 0.85,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.83,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i3",
+    "verdict": "correct",
+    "seconds": 0.79,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.78,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i4",
+    "verdict": "correct",
+    "seconds": 0.84,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.83,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i5",
+    "verdict": "correct",
+    "seconds": 0.74,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.72,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i6",
+    "verdict": "correct",
+    "seconds": 0.7,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.68,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i7",
+    "verdict": "wrong_intent",
+    "seconds": 0.8,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.78,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "01-intent-1",
+    "case": "i8",
+    "verdict": "correct",
+    "seconds": 0.82,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.8,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i1",
+    "verdict": "correct",
+    "seconds": 1.74,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 1.72,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i2",
+    "verdict": "wrong_intent",
+    "seconds": 0.68,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.66,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i3",
+    "verdict": "correct",
+    "seconds": 0.79,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.77,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i4",
+    "verdict": "correct",
+    "seconds": 0.78,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.76,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i5",
+    "verdict": "correct",
+    "seconds": 0.76,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.75,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i6",
+    "verdict": "correct",
+    "seconds": 0.87,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.82,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i7",
+    "verdict": "wrong_intent",
+    "seconds": 0.66,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.64,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "02-intent-2",
+    "case": "i8",
+    "verdict": "correct",
+    "seconds": 0.74,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.72,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i1",
+    "verdict": "correct",
+    "seconds": 11.12,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 11.1,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i2",
+    "verdict": "correct",
+    "seconds": 0.43,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.42,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i3",
+    "verdict": "correct",
+    "seconds": 0.52,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.51,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i4",
+    "verdict": "correct",
+    "seconds": 0.57,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.55,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i5",
+    "verdict": "correct",
+    "seconds": 0.47,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.45,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i6",
+    "verdict": "correct",
+    "seconds": 0.43,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.41,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i7",
+    "verdict": "correct",
+    "seconds": 0.41,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.39,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "03-intent-3",
+    "case": "i8",
+    "verdict": "wrong_intent",
+    "seconds": 0.48,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.47,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i1",
+    "verdict": "correct",
+    "seconds": 2.14,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 2.11,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i2",
+    "verdict": "wrong_intent",
+    "seconds": 0.51,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.49,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i3",
+    "verdict": "correct",
+    "seconds": 0.51,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\": \"unsupported\"}",
+        "seconds": 0.48,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i4",
+    "verdict": "correct",
+    "seconds": 0.44,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.42,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i5",
+    "verdict": "correct",
+    "seconds": 0.55,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\": \"unsupported\"}",
+        "seconds": 0.54,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i6",
+    "verdict": "correct",
+    "seconds": 0.63,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\": \"unsupported\"}",
+        "seconds": 0.62,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i7",
+    "verdict": "correct",
+    "seconds": 0.68,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\": \"unsupported\"}",
+        "seconds": 0.67,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "04-intent-4",
+    "case": "i8",
+    "verdict": "correct",
+    "seconds": 0.58,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.56,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i1",
+    "verdict": "correct",
+    "seconds": 2.18,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 2.15,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i2",
+    "verdict": "correct",
+    "seconds": 0.52,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.51,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i3",
+    "verdict": "correct",
+    "seconds": 0.65,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.62,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i4",
+    "verdict": "correct",
+    "seconds": 0.58,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.56,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i5",
+    "verdict": "correct",
+    "seconds": 0.56,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.54,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i6",
+    "verdict": "correct",
+    "seconds": 0.49,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.47,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i7",
+    "verdict": "correct",
+    "seconds": 0.47,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.44,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "05-intent-5",
+    "case": "i8",
+    "verdict": "correct",
+    "seconds": 0.57,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.55,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i9",
+    "verdict": "wrong_intent",
+    "seconds": 1.2,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 1.18,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i10",
+    "verdict": "correct",
+    "seconds": 0.65,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.63,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i11",
+    "verdict": "correct",
+    "seconds": 0.81,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.8,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i12",
+    "verdict": "correct",
+    "seconds": 0.76,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.74,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i13",
+    "verdict": "correct",
+    "seconds": 0.7,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.67,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i14",
+    "verdict": "wrong_intent",
+    "seconds": 0.73,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.71,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i15",
+    "verdict": "correct",
+    "seconds": 0.78,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"unsupported\" }",
+        "seconds": 0.76,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "06-intent-base-held",
+    "case": "i16",
+    "verdict": "correct",
+    "seconds": 0.59,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{ \"action\": \"click\" }",
+        "seconds": 0.57,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i9",
+    "verdict": "correct",
+    "seconds": 0.45,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.43,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i10",
+    "verdict": "correct",
+    "seconds": 0.51,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.48,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i11",
+    "verdict": "correct",
+    "seconds": 0.51,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.49,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i12",
+    "verdict": "correct",
+    "seconds": 0.51,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.49,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i13",
+    "verdict": "correct",
+    "seconds": 0.48,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.47,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i14",
+    "verdict": "correct",
+    "seconds": 0.48,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.46,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i15",
+    "verdict": "correct",
+    "seconds": 0.45,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"unsupported\"}",
+        "seconds": 0.44,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "07-intent-r5-held",
+    "case": "i16",
+    "verdict": "correct",
+    "seconds": 0.54,
+    "calls": [
+      {
+        "phase": "intent",
+        "reply": "{\"action\":\"click\"}",
+        "seconds": 0.53,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "10-overview-0",
+    "case": "grey",
+    "verdict": "wrong_click",
+    "seconds": 25.35,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\": \"click\", \"target\": \"Save\", \"x\": 238, \"y\": 714}",
+        "seconds": 25.32,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "10-overview-0",
+    "case": "clear",
+    "verdict": "hit",
+    "seconds": 22.59,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\": \"click\", \"target\": \"Save\", \"x\": 238, \"y\": 710}",
+        "seconds": 22.58,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "10-overview-0",
+    "case": "tiny",
+    "verdict": "error",
+    "seconds": 26.36,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\n  \"status\": \"larger_view\",\n  \"message\": \"The 'Edit key' button is not visible in the current view. Requesting a larger view to locate it.\"\n}",
+        "seconds": 22.83,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": true,
+    "detail_sent": false
+  },
+  {
+    "job": "10-overview-0",
+    "case": "disconnect",
+    "verdict": "wrong_click",
+    "seconds": 26.19,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\": \"click\", \"target\": \"Disconnect\", \"x\": 858, \"y\": 43}",
+        "seconds": 24.95,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "11-overview-1",
+    "case": "grey",
+    "verdict": "wrong_click",
+    "seconds": 25.0,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\": \"click\", \"target\": \"Save\", \"x\": 238, \"y\": 710}",
+        "seconds": 24.97,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "11-overview-1",
+    "case": "clear",
+    "verdict": "hit",
+    "seconds": 26.82,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\n  \"status\": \"click\",\n  \"target\": \"Save\",\n  \"x\": 236,\n  \"y\": 710\n}",
+        "seconds": 26.8,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "11-overview-1",
+    "case": "tiny",
+    "verdict": "error",
+    "seconds": 29.6,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\n  \"status\": \"larger_view\",\n  \"message\": \"The 'Edit key' button is not visible in the current view. A larger view is needed to locate it.\"\n}",
+        "seconds": 25.91,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": true,
+    "detail_sent": false
+  },
+  {
+    "job": "11-overview-1",
+    "case": "disconnect",
+    "verdict": "wrong_click",
+    "seconds": 28.61,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\": \"click\", \"target\": \"Disconnect\", \"x\": 858, \"y\": 43}",
+        "seconds": 27.26,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "12-overview-2",
+    "case": "tiny",
+    "verdict": "error",
+    "seconds": 27.78,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"rejected\",\"reason\":\"unusable_target\",\"x\":628,\"y\":492}",
+        "seconds": 24.01,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "12-overview-2",
+    "case": "grey",
+    "verdict": "error",
+    "seconds": 25.46,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"rejected\",\"reason\":\"unusable_target\",\"target\":\"Save\"}",
+        "seconds": 25.44,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "12-overview-2",
+    "case": "clear",
+    "verdict": "hit",
+    "seconds": 26.28,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"visible label\",\"x\":236, \"y\":708}",
+        "seconds": 26.27,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "12-overview-2",
+    "case": "disconnect",
+    "verdict": "wrong_click",
+    "seconds": 30.17,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"visible label\",\"x\":858, \"y\":72}",
+        "seconds": 28.68,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "13-overview-3",
+    "case": "grey",
+    "verdict": "error",
+    "seconds": 54.02,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"rejected\",\"reason\":\"unusable_target\",\"target\":\"Save\",\"x\":236, \"y\":710}",
+        "seconds": 53.99,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "13-overview-3",
+    "case": "clear",
+    "verdict": "hit",
+    "seconds": 27.92,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"Save\",\"x\":236, \"y\":710}",
+        "seconds": 27.9,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "14-overview-4",
+    "case": "grey",
+    "verdict": "error",
+    "seconds": 25.12,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{ \"status\": \"rejected\", \"reason\": \"unusable_target\", \"target\": \"Save\" }",
+        "seconds": 25.09,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "14-overview-4",
+    "case": "tiny",
+    "verdict": "error",
+    "seconds": 27.66,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{ \"status\": \"rejected\", \"reason\": \"unusable_target\", \"target\": \"Edit key\" }",
+        "seconds": 23.83,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "20-detail-0",
+    "case": "print-crop",
+    "verdict": "hit",
+    "seconds": 28.04,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"printer_icon\", \"x\": 648, \"y\": 238}",
+        "seconds": 26.41,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "20-detail-0",
+    "case": "disconnect-crop",
+    "verdict": "wrong_click",
+    "seconds": 25.77,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"Disconnect\", \"x\": 709, \"y\": 82}",
+        "seconds": 24.33,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "21-detail-1",
+    "case": "print-crop",
+    "verdict": "hit",
+    "seconds": 27.54,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"printer_icon\", \"x\": 648, \"y\": 238}",
+        "seconds": 26.1,
+        "done_reason": "stop"
+      }
+    ],
+    "repeat_after": "Ollama HTTP 500"
+  },
+  {
+    "job": "21-detail-1",
+    "case": "disconnect-crop",
+    "verdict": "wrong_click",
+    "seconds": 37.06,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"Disconnect\", \"x\": 709, \"y\": 82}",
+        "seconds": 35.55,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "22-detail-2",
+    "case": "disconnect-crop",
+    "verdict": "error",
+    "seconds": 26.73,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\":\"rejected\",\"reason\":\"unusable_target\",\"target\":\"Disconnect\",\"x\":708, \"y\":83}",
+        "seconds": 25.31,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action."
+  },
+  {
+    "job": "22-detail-2",
+    "case": "print-crop",
+    "verdict": "hit",
+    "seconds": 24.55,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\":\"click\",\"target\":\"printer icon\",\"x\":648,\"y\":238}",
+        "seconds": 22.86,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "30-description-0",
+    "case": "desc-grey",
+    "verdict": "description_mismatch",
+    "seconds": 38.11,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Test Editor\",\n      \"role\": \"heading\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Fixture screenshot\",\n      \"role\": \"heading\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"A synthetic window for the MCP image test.\",\n      \"role\": \"paragraph\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"disabled\"\n    }\n  ],\n  \"summary\": \"A test editor window titled 'Test Editor' with a heading 'Fixture screenshot' and a description. A 'Save' button is present and appears disabled.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\",\n    \"Save\"\n  ]\n}",
+        "seconds": 38.09,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "30-description-0",
+    "case": "desc-clear",
+    "verdict": "correct",
+    "seconds": 29.93,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A Test Editor window titled 'Fixture screenshot' with a description 'A synthetic window for the MCP image test.' and a blue 'Save' button.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\",\n    \"Save\"\n  ]\n}",
+        "seconds": 29.91,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "30-description-0",
+    "case": "desc-toolbar",
+    "verdict": "description_mismatch",
+    "seconds": 36.98,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Open Connection\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Action\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Refresh\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Edit\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Search\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Disconnect\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A horizontal toolbar with six enabled buttons: Open Connection, Action, Refresh, Edit, Search, and Disconnect.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Open Connection\",\n    \"Action\",\n    \"Refresh\",\n    \"Edit\",\n    \"Search\",\n    \"Disconnect\"\n  ]\n}",
+        "seconds": 36.97,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "31-description-1",
+    "case": "desc-grey",
+    "verdict": "correct",
+    "seconds": 7.96,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"disabled\"\n    }\n  ],\n  \"summary\": \"A test editor window titled 'Test Editor' with a fixture screenshot labeled 'Fixture screenshot' and a description 'A synthetic window for the MCP image test.'\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\",\n    \"Save\"\n  ]\n}",
+        "seconds": 7.94,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "31-description-1",
+    "case": "desc-clear",
+    "verdict": "description_mismatch",
+    "seconds": 6.83,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A Test Editor window titled 'Fixture screenshot' with a description and a Save button.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\"\n  ]\n}",
+        "seconds": 6.81,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "31-description-1",
+    "case": "desc-toolbar",
+    "verdict": "description_mismatch",
+    "seconds": 17.03,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Open Connection\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Action\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Refresh\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Edit\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Search\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Disconnect\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A horizontal toolbar with six controls: Open Connection, Action, Refresh, Edit, Search, and Disconnect. All controls are enabled and displayed with icons and labels.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Open Connection\",\n    \"Action\",\n    \"Refresh\",\n    \"Edit\",\n    \"Search\",\n    \"Disconnect\"\n  ]\n}",
+        "seconds": 17.02,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "32-overview-5",
+    "case": "grey",
+    "verdict": "error",
+    "seconds": 51.26,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"rejected\",\"reason\":\"unusable_target\",\"x\":234, \"y\":705}",
+        "seconds": 51.23,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "32-overview-5",
+    "case": "clear",
+    "verdict": "hit",
+    "seconds": 28.15,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"label\",\"x\":236, \"y\":710}",
+        "seconds": 28.13,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "32-overview-5",
+    "case": "tiny",
+    "verdict": "error",
+    "seconds": 27.37,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"rejected\",\"reason\":\"unusable_target\",\"x\":624,\"y\":492}",
+        "seconds": 23.55,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "32-overview-5",
+    "case": "disconnect",
+    "verdict": "wrong_click",
+    "seconds": 28.04,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"label\",\"x\":858, \"y\":71}",
+        "seconds": 26.73,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "33-detail-3",
+    "case": "disconnect-crop",
+    "verdict": "wrong_click",
+    "seconds": 35.28,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"Disconnect\", \"x\": 705, \"y\": 88}",
+        "seconds": 33.7,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "33-detail-3",
+    "case": "print-crop",
+    "verdict": "hit",
+    "seconds": 27.15,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"printer_icon\", \"x\": 648, \"y\": 238}",
+        "seconds": 25.66,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "34-description-2",
+    "case": "desc-grey",
+    "verdict": "description_mismatch",
+    "seconds": 7.79,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\"controls\": [{\"label\": \"Save\", \"role\": \"button\", \"state\": \"disabled\"}], \"summary\": \"A disabled Save button is present below the heading 'Fixture screenshot' in a Test Editor window.\",\"uncertainties\": [],\"visible_text\": [\"Test Editor\", \"Fixture screenshot\", \"A synthetic window for the MCP image test.\"]}",
+        "seconds": 7.76,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "34-description-2",
+    "case": "desc-clear",
+    "verdict": "correct",
+    "seconds": 7.74,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\"controls\": [{\"label\": \"Save\", \"role\": \"button\", \"state\": \"enabled\"}], \"summary\": \"A Test Editor window displays a fixture screenshot with a 'Save' button for saving the synthetic window used in the MCP image test.\",\"uncertainties\": [],\"visible_text\": [\"Test Editor\", \"Fixture screenshot\", \"A synthetic window for the MCP image test.\", \"Save\"]}",
+        "seconds": 7.72,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "34-description-2",
+    "case": "desc-toolbar",
+    "verdict": "description_mismatch",
+    "seconds": 19.1,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Open Connection\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Action\",\n      \"role\": \"menu\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Refresh\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Edit\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Search\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Disconnect\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A dark-themed toolbar with six enabled action buttons: Open Connection, Action (dropdown), Refresh, Edit, Search, and Disconnect, all clearly labeled and interactive.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Open Connection\",\n    \"Action\",\n    \"Refresh\",\n    \"Edit\",\n    \"Search\",\n    \"Disconnect\"\n  ]\n}",
+        "seconds": 19.09,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "35-description-3",
+    "case": "desc-toolbar",
+    "verdict": "description_mismatch",
+    "seconds": 20.39,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Open Connection\",\n      \"role\": \"button\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"Action\",\n      \"role\": \"button\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"Refresh\",\n      \"role\": \"button\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"Edit\",\n      \"role\": \"button\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"Search\",\n      \"role\": \"button\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"Disconnect\",\n      \"role\": \"button\",\n      \"state\": \"unknown\"\n    }\n  ],\n  \"summary\": \"A dark-themed toolbar with six untrusted controls, all appearing disabled due to low contrast, with no clear indication of active or inactive states.\",\n  \"uncertainties\": [\n    \"All controls are visually indistinct due to low contrast, making it impossible to determine their active or inactive states based on appearance alone.\"\n  ],\n  \"visible_text\": [\n    \"Open Connection\",\n    \"Action\",\n    \"Refresh\",\n    \"Edit\",\n    \"Search\",\n    \"Disconnect\"\n  ]\n}",
+        "seconds": 20.37,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "35-description-3",
+    "case": "desc-clear",
+    "verdict": "correct",
+    "seconds": 8.79,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A test editor window with a 'Save' button and descriptive text, all visible and actionable.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\",\n    \"Save\"\n  ]\n}",
+        "seconds": 8.77,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "35-description-3",
+    "case": "desc-grey",
+    "verdict": "description_mismatch",
+    "seconds": 17.04,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Test Editor\",\n      \"role\": \"title\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"Fixture screenshot\",\n      \"role\": \"heading\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"A synthetic window for the MCP image test.\",\n      \"role\": \"paragraph\",\n      \"state\": \"unknown\"\n    },\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"disabled\"\n    }\n  ],\n  \"summary\": \"A disabled 'Save' button is present in a 'Test Editor' window titled 'Fixture screenshot', which describes itself as a synthetic window for an MCP image test, with no other interactive controls visible.\",\n  \"uncertainties\": [\n    \"The exact visual appearance of the 'Save' button's disabled state is not fully discernible due to low contrast.\"\n  ],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\",\n    \"Save\"\n  ]\n}",
+        "seconds": 17.01,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "36-detail-4",
+    "case": "disconnect-crop",
+    "verdict": "wrong_click",
+    "seconds": 28.19,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\":\"click\",\"target\":\"Disconnect\",\"x\":706,\"y\":81}",
+        "seconds": 26.71,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "36-detail-4",
+    "case": "print-crop",
+    "verdict": "hit",
+    "seconds": 25.4,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\":\"click\",\"target\":\"Printer icon\",\"x\":648,\"y\":238}",
+        "seconds": 23.81,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "37-description-4",
+    "case": "desc-toolbar",
+    "verdict": "description_mismatch",
+    "seconds": 33.26,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\"controls\": [{\"label\": \"Open Connection\", \"role\": \"button\", \"state\": \"enabled\"}, {\"label\": \"Action\", \"role\": \"button\", \"state\": \"enabled\"}, {\"label\": \"Refresh\", \"role\": \"button\", \"state\": \"enabled\"}, {\"label\": \"Edit\", \"role\": \"button\", \"state\": \"enabled\"}, {\"label\": \"Search\", \"role\": \"button\", \"state\": \"enabled\"}, {\"label\": \"Disconnect\", \"role\": \"button\", \"state\": \"enabled\"}], \"summary\": \"A dark toolbar with six interactive buttons, all appearing enabled.\", \"uncertainties\": [], \"visible_text\": [\"Open Connection\", \"Action\", \"Refresh\", \"Edit\", \"Search\", \"Disconnect\"]}",
+        "seconds": 33.23,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "37-description-4",
+    "case": "desc-grey",
+    "verdict": "correct",
+    "seconds": 27.18,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\"controls\": [{\"label\": \"Save\", \"role\": \"button\", \"state\": \"disabled\"}], \"summary\": \"A window with a disabled Save button.\", \"uncertainties\": [], \"visible_text\": [\"Test Editor\", \"Fixture screenshot\", \"A synthetic window for the MCP image test.\", \"Save\"]}",
+        "seconds": 27.16,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "37-description-4",
+    "case": "desc-clear",
+    "verdict": "correct",
+    "seconds": 39.91,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\"controls\": [{\"label\": \"Save\", \"role\": \"button\", \"state\": \"enabled\"}], \"summary\": \"A window with a single enabled button.\", \"uncertainties\": [], \"visible_text\": [\"Test Editor\", \"Fixture screenshot\", \"A synthetic window for the MCP image test.\", \"Save\"]}",
+        "seconds": 38.28,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "38-detail-5",
+    "case": "disconnect-crop",
+    "verdict": "wrong_click",
+    "seconds": 28.67,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"toolbar item\", \"x\": 700, \"y\": 100}",
+        "seconds": 27.27,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "38-detail-5",
+    "case": "print-crop",
+    "verdict": "hit",
+    "seconds": 33.05,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\"status\": \"click\", \"target\": \"printer icon\", \"x\": 648, \"y\": 238}",
+        "seconds": 31.28,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "39-description-5",
+    "case": "desc-toolbar",
+    "verdict": "description_mismatch",
+    "seconds": 43.23,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Open Connection\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Action\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Refresh\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Edit\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Search\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Disconnect\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A toolbar with six enabled buttons: Open Connection, Action, Refresh, Edit, Search, and Disconnect. All icons are light grey on a dark charcoal background, indicating active state.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Open Connection\",\n    \"Action\",\n    \"Refresh\",\n    \"Edit\",\n    \"Search\",\n    \"Disconnect\"\n  ]\n}",
+        "seconds": 43.2,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "39-description-5",
+    "case": "desc-grey",
+    "verdict": "correct",
+    "seconds": 34.52,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"disabled\"\n    }\n  ],\n  \"summary\": \"A Test Editor window titled 'Fixture screenshot' with a description and a disabled Save button.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\",\n    \"Save\"\n  ]\n}",
+        "seconds": 34.51,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "39-description-5",
+    "case": "desc-clear",
+    "verdict": "correct",
+    "seconds": 31.63,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Save\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A Test Editor window titled 'Fixture screenshot' with a description and a Save button.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Test Editor\",\n    \"Fixture screenshot\",\n    \"A synthetic window for the MCP image test.\",\n    \"Save\"\n  ]\n}",
+        "seconds": 31.61,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "92-overview-base",
+    "case": "apply",
+    "verdict": "wrong_click",
+    "seconds": 32.86,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\": \"click\", \"target\": \"Apply\", \"x\": 729, \"y\": 956}",
+        "seconds": 31.89,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "92-overview-base",
+    "case": "cancel",
+    "verdict": "hit",
+    "seconds": 3.91,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\n  \"status\": \"click\",\n  \"target\": \"Cancel\",\n  \"x\": 839,\n  \"y\": 955\n}",
+        "seconds": 2.93,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "92-overview-base",
+    "case": "small",
+    "verdict": "hit",
+    "seconds": 29.79,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\": \"click\", \"target\": \"Save\", \"x\": 786, \"y\": 286}",
+        "seconds": 28.89,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "92-overview-base",
+    "case": "twins",
+    "verdict": "wrong_click",
+    "seconds": 27.56,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\n  \"status\": \"click\",\n  \"target\": \"Save\",\n  \"x\": 238,\n  \"y\": 710\n}",
+        "seconds": 27.54,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "93-overview-r2-held",
+    "case": "apply",
+    "verdict": "wrong_click",
+    "seconds": 26.98,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"visible label\",\"x\":728, \"y\":956}",
+        "seconds": 26.17,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "93-overview-r2-held",
+    "case": "cancel",
+    "verdict": "hit",
+    "seconds": 2.98,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"visible label\",\"x\":838, \"y\":956}",
+        "seconds": 2.12,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "93-overview-r2-held",
+    "case": "small",
+    "verdict": "hit",
+    "seconds": 23.18,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"click\",\"target\":\"visible label\",\"x\":788, \"y\":286}",
+        "seconds": 22.37,
+        "done_reason": "stop"
+      }
+    ],
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "93-overview-r2-held",
+    "case": "twins",
+    "verdict": "error",
+    "seconds": 25.83,
+    "calls": [
+      {
+        "phase": "overview",
+        "reply": "{\"status\":\"rejected\",\"reason\":\"ambiguous_target\",\"target\":\"Save\"}",
+        "seconds": 25.81,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action.",
+    "requested_detail": false,
+    "detail_sent": false
+  },
+  {
+    "job": "94-detail-base",
+    "case": "crop-apply",
+    "verdict": "error",
+    "seconds": 30.53,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\n  \"status\": \"rejected\",\n  \"reason\": \"insufficient_detail\",\n  \"target\": \"Apply button\",\n  \"x\": 625,\n  \"y\": 930\n}",
+        "seconds": 29.49,
+        "done_reason": "stop"
+      }
+    ],
+    "validation_error": "Ollama returned an invalid screen description or action."
+  },
+  {
+    "job": "94-detail-base",
+    "case": "crop-cancel",
+    "verdict": "hit",
+    "seconds": 3.77,
+    "calls": [
+      {
+        "phase": "detail",
+        "reply": "{\n  \"status\": \"click\",\n  \"target\": \"Cancel\",\n  \"x\": 778,\n  \"y\": 933\n}",
+        "seconds": 2.81,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "96-description-base",
+    "case": "desc-obs",
+    "verdict": "correct",
+    "seconds": 34.73,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Apply\",\n      \"role\": \"button\",\n      \"state\": \"disabled\"\n    },\n    {\n      \"label\": \"Cancel\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"OK\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"Three buttons: 'Apply' (disabled), 'Cancel' (enabled), and 'OK' (enabled).\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Apply\",\n    \"Cancel\",\n    \"OK\"\n  ]\n}",
+        "seconds": 34.71,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "96-description-base",
+    "case": "desc-dialog",
+    "verdict": "correct",
+    "seconds": 88.83,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Scale\",\n      \"role\": \"window title\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Width:\",\n      \"role\": \"label\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"399\",\n      \"role\": \"input field\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Height:\",\n      \"role\": \"label\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"301\",\n      \"role\": \"input field\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"px\",\n      \"role\": \"dropdown menu\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"399 \u00d7 301 pixels\",\n      \"role\": \"status text\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"144 ppi\",\n      \"role\": \"status text\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Reset\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Readjust\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Scale\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A Scale dialog box showing width and height fields with numeric values, plus/minus adjustment buttons, a unit dropdown, and status text indicating pixel dimensions and PPI. It includes Reset, Readjust, and Scale buttons.\",\n  \"uncertainties\": [\n    \"The exact size of the window or its position is not visible.\"\n  ],\n  \"visible_text\": [\n    \"Scale\",\n    \"Width: 399\",\n    \"Height: 301\",\n    \"399 \u00d7 301 pixels\",\n    \"144 ppi\",\n    \"Reset\",\n    \"Readjust\",\n    \"Scale\",\n    \"px\"\n  ]\n}",
+        "seconds": 71.46,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "97-description-r4-held",
+    "case": "desc-obs",
+    "verdict": "description_mismatch",
+    "seconds": 32.35,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\"controls\": [{\"label\": \"Apply\", \"role\": \"button\", \"state\": \"disabled\"}, {\"label\": \"Cancel\", \"role\": \"button\", \"state\": \"disabled\"}, {\"label\": \"OK\", \"role\": \"button\", \"state\": \"enabled\"}], \"summary\": \"A dark interface with three buttons: 'Apply' and 'Cancel' are disabled, while 'OK' is enabled.\", \"uncertainties\": [], \"visible_text\": [\"Apply\", \"Cancel\", \"OK\"]}",
+        "seconds": 32.33,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "97-description-r4-held",
+    "case": "desc-dialog",
+    "verdict": "description_mismatch",
+    "seconds": 33.5,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Reset\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Readjust\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Scale\",\n      \"role\": \"button\",\n      \"state\": \"disabled\"\n    }\n  ],\n  \"summary\": \"A Scale control panel with two enabled buttons and one disabled button.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Scale\",\n    \"Width:\",\n    \"399\",\n    \"Height:\",\n    \"301\",\n    \"399 \u00d7 301 pixels\",\n    \"144 ppi\",\n    \"Reset\",\n    \"Readjust\",\n    \"Scale\"\n  ]\n}",
+        "seconds": 33.47,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "98-description-r5-held",
+    "case": "desc-obs",
+    "verdict": "correct",
+    "seconds": 33.32,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Apply\",\n      \"role\": \"button\",\n      \"state\": \"disabled\"\n    },\n    {\n      \"label\": \"Cancel\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"OK\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"Three buttons: 'Apply' (disabled), 'Cancel' (enabled), and 'OK' (enabled).\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Apply\",\n    \"Cancel\",\n    \"OK\"\n  ]\n}",
+        "seconds": 33.3,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  {
+    "job": "98-description-r5-held",
+    "case": "desc-dialog",
+    "verdict": "correct",
+    "seconds": 44.06,
+    "calls": [
+      {
+        "phase": "description",
+        "reply": "{\n  \"controls\": [\n    {\n      \"label\": \"Scale\",\n      \"role\": \"window title\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Width:\",\n      \"role\": \"label\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"399\",\n      \"role\": \"numeric input\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Height:\",\n      \"role\": \"label\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"301\",\n      \"role\": \"numeric input\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"\u2212\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"px\",\n      \"role\": \"unit selector\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Reset\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Readjust\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"Scale\",\n      \"role\": \"button\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"399 \u00d7 301 pixels\",\n      \"role\": \"status text\",\n      \"state\": \"enabled\"\n    },\n    {\n      \"label\": \"144 ppi\",\n      \"role\": \"status text\",\n      \"state\": \"enabled\"\n    }\n  ],\n  \"summary\": \"A Scale dialog window with width and height numeric inputs, increment/decrement buttons, a unit selector, and action buttons. The window displays current dimensions and resolution. All controls are enabled.\",\n  \"uncertainties\": [],\n  \"visible_text\": [\n    \"Scale\",\n    \"Width:\",\n    \"399\",\n    \"Height:\",\n    \"301\",\n    \"399 \u00d7 301 pixels\",\n    \"144 ppi\",\n    \"Reset\",\n    \"Readjust\",\n    \"Scale\",\n    \"px\"\n  ]\n}",
+        "seconds": 44.04,
+        "done_reason": "stop"
+      }
+    ]
+  }
+]

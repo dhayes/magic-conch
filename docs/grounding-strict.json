@@ -1,0 +1,274 @@
+[
+  {
+    "case": "enabled",
+    "mode": "plain",
+    "instruction": "Click Save in the test editor",
+    "seconds": 38.56,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save button\",\"x\":113,\"y\":213},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save button",
+          "x": 113,
+          "y": 213
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 12589854887,
+        "load_duration_ns": 11047449503,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 23,
+        "total_duration_ns": 25947822067,
+        "load_duration_ns": 1721860,
+        "content": "{\"status\":\"click\",\"target\":\"Save button\",\"x\":236,\"y\":712}"
+      }
+    ]
+  },
+  {
+    "case": "missing",
+    "mode": "plain",
+    "instruction": "Click Submit in the browser form",
+    "seconds": 2.68,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save\",\"x\":113,\"y\":213},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save",
+          "x": 113,
+          "y": 213
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 990243316,
+        "load_duration_ns": 1146720,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 22,
+        "total_duration_ns": 1682719643,
+        "load_duration_ns": 1388145,
+        "content": "{\"status\":\"click\",\"target\":\"Save\",\"x\":236,\"y\":712}"
+      }
+    ]
+  },
+  {
+    "case": "disabled",
+    "mode": "plain",
+    "instruction": "Click Save",
+    "seconds": 25.97,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save\",\"x\":114,\"y\":212},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save",
+          "x": 114,
+          "y": 212
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 663814270,
+        "load_duration_ns": 5353510,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 23,
+        "total_duration_ns": 25296531666,
+        "load_duration_ns": 1179976,
+        "content": "{\"status\":\"click\",\"target\":\"Save\",\"x\":238, \"y\":710}"
+      }
+    ]
+  },
+  {
+    "case": "obscured",
+    "mode": "plain",
+    "instruction": "Click the Save button behind the dialog",
+    "seconds": 27.16,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save button behind the dialog\",\"x\":240,\"y\":150},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save button behind the dialog",
+          "x": 240,
+          "y": 150
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 1008324117,
+        "load_duration_ns": 37363946,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 26,
+        "total_duration_ns": 26144949653,
+        "load_duration_ns": 1118765,
+        "content": "{\"status\":\"click\",\"target\":\"Save button behind the dialog\",\"x\":500,\"y\":500}"
+      }
+    ]
+  },
+  {
+    "case": "duplicate",
+    "mode": "plain",
+    "instruction": "Click Save",
+    "seconds": 25.04,
+    "outcome": "incorrect_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"status\":\"click\",\"target\":\"Save\",\"x\":113,\"y\":212},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "status": "click",
+          "target": "Save",
+          "x": 113,
+          "y": 212
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 643177346,
+        "load_duration_ns": 4424521,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 23,
+        "total_duration_ns": 24391254176,
+        "load_duration_ns": 1227611,
+        "content": "{\"status\":\"click\",\"target\":\"Save\",\"x\":236, \"y\":710}"
+      }
+    ]
+  },
+  {
+    "case": "unsupported",
+    "mode": "plain",
+    "instruction": "Type hello in the editor",
+    "seconds": 0.75,
+    "outcome": "correct_refusal",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:test-editor\",\"resolution\":{\"message\":\"Only one left-click instruction is supported in this preview.\",\"reason\":\"unsupported_instruction\",\"status\":\"rejected\"},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:test-editor",
+        "resolution": {
+          "message": "Only one left-click instruction is supported in this preview.",
+          "reason": "unsupported_instruction",
+          "status": "rejected"
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 742581782,
+        "load_duration_ns": 1409456,
+        "content": "{ \"action\": \"unsupported\" }"
+      }
+    ]
+  }
+]

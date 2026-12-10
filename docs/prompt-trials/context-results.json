@@ -1,0 +1,276 @@
+{
+  "baseline": [
+    {
+      "case": "context-scale",
+      "verdict": "description_mismatch",
+      "seconds": 65.18,
+      "result": {
+        "controls": [
+          {
+            "label": "Scale",
+            "role": "window title",
+            "state": "enabled"
+          },
+          {
+            "label": "Width:",
+            "role": "label",
+            "state": "enabled"
+          },
+          {
+            "label": "399",
+            "role": "numeric input",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Height:",
+            "role": "label",
+            "state": "enabled"
+          },
+          {
+            "label": "301",
+            "role": "numeric input",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "−",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "px",
+            "role": "unit selector",
+            "state": "enabled"
+          },
+          {
+            "label": "Reset",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Readjust",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Scale",
+            "role": "button",
+            "state": "enabled"
+          }
+        ],
+        "frame_id": "fixture:custom",
+        "summary": "A Scale dialog box with width and height numeric inputs, increment/decrement buttons, a unit selector, and action buttons. The dialog displays the current dimensions (399 × 301 pixels) and resolution (144 ppi).",
+        "uncertainties": [],
+        "visible_text": [
+          "Scale",
+          "Width:",
+          "399",
+          "Height:",
+          "301",
+          "399 × 301 pixels",
+          "144 ppi",
+          "Reset",
+          "Readjust",
+          "Scale",
+          "px"
+        ]
+      }
+    },
+    {
+      "case": "context-windows",
+      "verdict": "error",
+      "seconds": 112.05,
+      "error": [
+        {
+          "type": "text",
+          "text": "Ollama exhausted its output budget before completing the response."
+        }
+      ]
+    },
+    {
+      "case": "context-error",
+      "verdict": "correct",
+      "seconds": 26.34,
+      "result": {
+        "controls": [
+          {
+            "label": "Close",
+            "role": "button",
+            "state": "enabled"
+          }
+        ],
+        "frame_id": "fixture:custom",
+        "summary": "A dialog box from 'Print Studio' indicates an export failure due to a full disk, preventing the saving of 'poster.pdf'.",
+        "uncertainties": [],
+        "visible_text": [
+          "Print Studio",
+          "Export failed",
+          "Disk full. Could not save poster.pdf."
+        ]
+      }
+    }
+  ],
+  "bounded_description": [
+    {
+      "case": "context-scale",
+      "verdict": "description_mismatch",
+      "seconds": 59.82,
+      "result": {
+        "controls": [
+          {
+            "label": "Scale",
+            "role": "dialog title",
+            "state": "enabled"
+          },
+          {
+            "label": "Width:",
+            "role": "label",
+            "state": "enabled"
+          },
+          {
+            "label": "399",
+            "role": "editable field",
+            "state": "enabled"
+          },
+          {
+            "label": "Height:",
+            "role": "label",
+            "state": "enabled"
+          },
+          {
+            "label": "301",
+            "role": "editable field",
+            "state": "enabled"
+          },
+          {
+            "label": "Reset",
+            "role": "button",
+            "state": "enabled"
+          }
+        ],
+        "frame_id": "fixture:custom",
+        "summary": "A 'Scale' dialog window showing width and height fields with values 399 and 301, respectively. The dialog also displays the pixel dimensions (399 × 301 pixels) and resolution (144 ppi). It includes controls to adjust the scale, reset the values, readjust the image, and apply the changes. The unit is set to 'px' and the scale increment is 1. The dialog has a close button (X) and a minimize button (triangle) in the top right corner. The 'Scale' button is currently disabled (dashed border).",
+        "uncertainties": [
+          "The state of the 'Scale' button is disabled, but the reason is not clear from the image alone."
+        ],
+        "visible_text": [
+          "Scale",
+          "Width:",
+          "399",
+          "Height:",
+          "301",
+          "399 × 301 pixels"
+        ]
+      }
+    },
+    {
+      "case": "context-windows",
+      "verdict": "description_mismatch",
+      "seconds": 112.43,
+      "result": {
+        "controls": [
+          {
+            "label": "Manage registration",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Συνδρομή",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Προσθήκη συνδρομής",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Προσθήκη συνδρομής",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Προσθήκη συνδρομής",
+            "role": "button",
+            "state": "enabled"
+          },
+          {
+            "label": "Προσθήκη συνδρομής",
+            "role": "button",
+            "state": "enabled"
+          }
+        ],
+        "frame_id": "fixture:custom",
+        "summary": "The screenshot shows two parallel windows: a Wikipedia event page and a word processor document. The Wikipedia page is titled 'Event:Wikipedia 25 χρόνια' and displays event details in Greek. The word processor document contains a formatted text document in Greek, likely a guide or manual for the event, with numbered sections. The user is viewing both simultaneously, suggesting they are referencing the document while reading the event page.",
+        "uncertainties": [
+          "The state of the 'Manage registration' button is not clear from the image alone, but it appears enabled based on its appearance."
+        ],
+        "visible_text": [
+          "Event:Wikipedia 25 χρόνια",
+          "Έχετε εγγραφεί δημόσια!",
+          "Online event",
+          "18:00, 18 Ιανουαρίου 2026 – 20:00, 18 Ιανουαρίου 2026",
+          "Timezone: Europe/Athens",
+          "10 participants"
+        ]
+      }
+    },
+    {
+      "case": "context-error",
+      "verdict": "correct",
+      "seconds": 29.2,
+      "result": {
+        "controls": [
+          {
+            "label": "Close",
+            "role": "button",
+            "state": "enabled"
+          }
+        ],
+        "frame_id": "fixture:custom",
+        "summary": "A dialog titled 'Print Studio' displays an error message: 'Export failed. Disk full. Could not save poster.pdf.' The dialog contains a single 'Close' button to dismiss the message. No other windows or dialogs are visible.",
+        "uncertainties": [],
+        "visible_text": [
+          "Print Studio",
+          "Export failed",
+          "Disk full. Could not save poster.pdf.",
+          "Close"
+        ]
+      }
+    }
+  ]
+}

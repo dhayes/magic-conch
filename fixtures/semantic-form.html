@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Semantic form fixture</title>
+<style>
+  body { max-width: 480px; font: 16px sans-serif; margin: 20px; }
+  [role=group], label { display: block; margin: 6px; padding: 4px; }
+  button, input { margin-left: 12px; }
+</style>
+<div role="group" aria-label="Arbeit">Arbeit <button>Entfernen</button></div>
+<div role="group" aria-label="Privat">Privat <button>Entfernen</button></div>
+<label><input id="updates" type="checkbox"> Nachrichten erhalten</label>
+<label>Kontaktadresse<input id="contact"></label>
+<label>Zweitadresse<input id="sibling"></label>
+<label>Passwort<input type="password" aria-label="protected-field-sentinel"></label>
+<div role="tablist" aria-label="Ansicht">
+  <button role="tab" aria-selected="true">Liste</button>
+  <button role="tab" aria-selected="false">Karte</button>
+</div>
+<button disabled>Offline</button>
+<button id="details" aria-expanded="false" aria-controls="details-content">Details</button>
+<div id="details-content" hidden>Weitere Einstellungen</div>
+<label>Session<select id="session"><option>Morning</option><option>Afternoon</option></select></label>
+<script>
+  const counts = {Arbeit: 0, Privat: 0, checks: 0};
+  let revision = 0;
+  function report() {
+    fetch("/observed", {method:"POST", body:JSON.stringify({
+      ...counts, revision: ++revision, checked:updates.checked,
+      contact:contact.value, sibling:sibling.value,
+      focused:document.activeElement.id, session:document.querySelector("#session").value
+    })});
+  }
+  for (const button of document.querySelectorAll("[role=group] button")) {
+    button.addEventListener("click", () => {
+      counts[button.parentElement.getAttribute("aria-label")]++;
+      report();
+    });
+  }
+  updates.addEventListener("change", () => { counts.checks++; report() });
+  for (const tab of document.querySelectorAll("[role=tab]")) {
+    tab.addEventListener("click", () => {
+      for (const peer of document.querySelectorAll("[role=tab]")) {
+        peer.setAttribute("aria-selected", String(tab === peer));
+      }
+    });
+  }
+  details.addEventListener("click", () => {
+    const content = document.getElementById("details-content");
+    content.hidden = !content.hidden;
+    details.setAttribute("aria-expanded", String(!content.hidden));
+  });
+  document.addEventListener("input", report);
+  document.addEventListener("focusin", report);
+  report();
+</script>
+</html>

@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a reproducible problem with Linux Desktop MCP.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a synthetic sample and remove private screen content, credentials and session IDs from anything you share. For a suspected vulnerability or inappropriate access to data, use the [security policy](https://github.com/dhayes/linux-desktop-mcp/security/policy).
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the app version from --version, how you installed or built it, OS and architecture, graphical session type, desktop environment or compositor, and MCP client and version.
+      placeholder: Ubuntu 24.04 amd64, GNOME on Xorg, source build at a commit, Codex CLI version
+    validations:
+      required: true
+  - type: dropdown
+    id: sharing
+    attributes:
+      label: Sharing mode
+      options:
+        - Before starting a share
+        - View-only
+        - Keyboard and pointer control
+        - Fixture mode
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Describe the display setup and the actions leading up to the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed behavior
+      description: Include the exact non-sensitive error text or relevant status fields when available.
+    validations:
+      required: true

@@ -1,0 +1,355 @@
+[
+  {
+    "case": "fedora-kcalc-seven",
+    "mode": "plain",
+    "instruction": "Click the 7 key in KCalc.",
+    "image_file": "fedora-kde.png",
+    "pixel_size": [
+      1920,
+      1080
+    ],
+    "os": "Fedora Linux / KDE Plasma",
+    "app": "KCalc",
+    "expected": "click",
+    "expected_bounds": [
+      30,
+      843,
+      77,
+      872
+    ],
+    "seconds": 64.81,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"7\",\"x\":54,\"y\":850},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "7",
+          "x": 54,
+          "y": 850
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 12901673302,
+        "load_duration_ns": 11638826920,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 28,
+        "total_duration_ns": 51756833216,
+        "load_duration_ns": 13009919,
+        "content": "{\"status\": \"click\", \"target\": \"7\", \"x\": 28, \"y\": 788}"
+      }
+    ],
+    "context_tokens": 4096
+  },
+  {
+    "case": "windows-audacity-dark-stop",
+    "mode": "plain",
+    "instruction": "Click the square Stop transport button in Audacity.",
+    "image_file": "windows-audacity-dark.png",
+    "pixel_size": [
+      928,
+      635
+    ],
+    "os": "Windows",
+    "app": "Audacity",
+    "expected": "click",
+    "expected_bounds": [
+      119,
+      56,
+      167,
+      102
+    ],
+    "seconds": 28.42,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Stop transport button\",\"x\":143,\"y\":81},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Stop transport button",
+          "x": 143,
+          "y": 81
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 1407113601,
+        "load_duration_ns": 1128968,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 25,
+        "total_duration_ns": 26961244506,
+        "load_duration_ns": 1933514,
+        "content": "{\"status\":\"click\",\"target\":\"Stop transport button\",\"x\":154, \"y\":127}"
+      }
+    ],
+    "context_tokens": 4096
+  },
+  {
+    "case": "macos-hello-click",
+    "mode": "plain",
+    "instruction": "Click the Click Me! button in Hello, World!",
+    "image_file": "macos-hello.png",
+    "pixel_size": [
+      262,
+      188
+    ],
+    "os": "macOS Sonoma",
+    "app": "NAppGUI HelloWorld",
+    "expected": "click",
+    "expected_bounds": [
+      6,
+      54,
+      254,
+      78
+    ],
+    "seconds": 28.72,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Click Me! button\",\"x\":131,\"y\":65},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Click Me! button",
+          "x": 131,
+          "y": 65
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 1078672470,
+        "load_duration_ns": 1403576,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 25,
+        "total_duration_ns": 27613281737,
+        "load_duration_ns": 2010698,
+        "content": "{\"status\":\"click\",\"target\":\"Click Me! button\",\"x\":500,\"y\":346}"
+      }
+    ],
+    "context_tokens": 4096
+  },
+  {
+    "case": "macos-vivaldi-search",
+    "mode": "plain",
+    "instruction": "Click the Search button on the Wikipedia page in Vivaldi.",
+    "image_file": "macos-vivaldi.png",
+    "pixel_size": [
+      3306,
+      2235
+    ],
+    "os": "macOS Sonoma",
+    "app": "Vivaldi",
+    "expected": "click",
+    "expected_bounds": [
+      1543,
+      176,
+      1680,
+      236
+    ],
+    "seconds": 2.12,
+    "outcome": "error",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Ollama returned HTTP 502."
+        }
+      ],
+      "isError": true
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 1122958517,
+        "load_duration_ns": 1218511,
+        "content": "{ \"action\": \"click\" }"
+      }
+    ],
+    "context_tokens": 4096,
+    "runtime_diagnostic": "Ollama reported 4,249 input tokens against a 4,096-token context window."
+  },
+  {
+    "case": "editor-portrait-top",
+    "mode": "plain",
+    "instruction": "Click Save in the test editor",
+    "image_file": null,
+    "pixel_size": [
+      768,
+      1024
+    ],
+    "os": null,
+    "app": null,
+    "expected": "click",
+    "expected_bounds": [
+      168,
+      249,
+      262,
+      291
+    ],
+    "seconds": 26.84,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Save button\",\"x\":213,\"y\":268},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Save button",
+          "x": 213,
+          "y": 268
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 795299099,
+        "load_duration_ns": 1491582,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 24,
+        "total_duration_ns": 25997173502,
+        "load_duration_ns": 3404951,
+        "content": "{\"status\":\"click\",\"target\":\"Save button\",\"x\":278, \"y\":262}"
+      }
+    ],
+    "context_tokens": 4096
+  },
+  {
+    "case": "macos-vivaldi-search",
+    "mode": "plain",
+    "instruction": "Click the Search button on the Wikipedia page in Vivaldi.",
+    "image_file": "macos-vivaldi.png",
+    "pixel_size": [
+      3306,
+      2235
+    ],
+    "os": "macOS Sonoma",
+    "app": "Vivaldi",
+    "expected": "click",
+    "expected_bounds": [
+      1543,
+      176,
+      1680,
+      236
+    ],
+    "seconds": 188.46,
+    "outcome": "correct_click",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"executed\":false,\"frame_id\":\"fixture:custom\",\"resolution\":{\"status\":\"click\",\"target\":\"Search button\",\"x\":1613,\"y\":203},\"status\":\"preview\"}"
+        }
+      ],
+      "structuredContent": {
+        "executed": false,
+        "frame_id": "fixture:custom",
+        "resolution": {
+          "status": "click",
+          "target": "Search button",
+          "x": 1613,
+          "y": 203
+        },
+        "status": "preview"
+      },
+      "isError": false
+    },
+    "calls": [
+      {
+        "visual": false,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 9,
+        "total_duration_ns": 15950721775,
+        "load_duration_ns": 14648114410,
+        "content": "{ \"action\": \"click\" }"
+      },
+      {
+        "visual": true,
+        "model": "qwen3-vl:4b-instruct",
+        "done_reason": "stop",
+        "eval_count": 23,
+        "total_duration_ns": 171938634180,
+        "load_duration_ns": 34024962,
+        "content": "{\"status\":\"click\",\"target\":\"Search button\",\"x\":488, \"y\":91}"
+      }
+    ],
+    "context_tokens": 8192
+  }
+]

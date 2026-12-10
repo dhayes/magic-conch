@@ -1,0 +1,260 @@
+[
+  {
+    "name": "ubuntu-firefox-back", "image": "ubuntu-gnome.png",
+    "os": "Ubuntu Linux / GNOME", "app": "Firefox",
+    "instruction": "Click the Back button in Firefox.",
+    "target": 68, "boxes": {"68": [110, 84, 141, 110], "11": [183, 84, 213, 110], "49": [7, 106, 57, 156]}
+  },
+  {
+    "name": "ubuntu-writer-print", "image": "ubuntu-gnome.png",
+    "os": "Ubuntu Linux / GNOME", "app": "LibreOffice Writer",
+    "instruction": "Click the printer icon in the LibreOffice Writer toolbar.",
+    "target": 13, "boxes": {"13": [1247, 102, 1271, 130], "83": [1110, 102, 1138, 130], "33": [1155, 102, 1181, 130]}
+  },
+  {
+    "name": "fedora-kcalc-seven", "image": "fedora-kde.png",
+    "os": "Fedora Linux / KDE Plasma", "app": "KCalc",
+    "instruction": "Click the 7 key in KCalc.",
+    "target": 22, "boxes": {"22": [30, 843, 77, 872], "81": [84, 843, 131, 872], "80": [138, 843, 184, 872], "61": [30, 880, 77, 909]}
+  },
+  {
+    "name": "fedora-vlc-play", "image": "fedora-kde.png",
+    "os": "Fedora Linux / KDE Plasma", "app": "VLC",
+    "instruction": "Click Play in the VLC media player.",
+    "target": 34, "boxes": {"34": [963, 981, 992, 1010], "83": [1006, 984, 1030, 1007], "80": [1033, 984, 1056, 1007]}
+  },
+  {
+    "name": "windows-audacity-light-play", "image": "windows-audacity-light.png",
+    "os": "Windows 10", "app": "Audacity",
+    "instruction": "Click the green Play triangle in Audacity.",
+    "target": 47, "boxes": {"47": [68, 55, 116, 102], "37": [18, 55, 65, 102], "33": [118, 55, 165, 102], "55": [276, 55, 324, 102]}
+  },
+  {
+    "name": "windows-audacity-dark-stop", "image": "windows-audacity-dark.png",
+    "os": "Windows", "app": "Audacity",
+    "instruction": "Click the square Stop transport button in Audacity.",
+    "target": 60, "boxes": {"60": [119, 56, 167, 102], "77": [72, 56, 116, 102], "67": [19, 56, 68, 102]}
+  },
+  {
+    "name": "windows-audacity-dark-disabled-skip", "image": "windows-audacity-dark.png",
+    "os": "Windows", "app": "Audacity",
+    "instruction": "Click Skip to End while the track is playing.",
+    "target": null, "expected_reason": "unusable_target", "boxes": {"30": [220, 56, 267, 102], "45": [119, 56, 167, 102], "24": [171, 56, 217, 102]}
+  },
+  {
+    "name": "windows-writer-file-menu", "image": "windows-writer.png",
+    "os": "Windows 8", "app": "LibreOffice Writer",
+    "instruction": "Click the Datei menu in LibreOffice Writer.",
+    "target": 26, "boxes": {"26": [12, 36, 50, 56], "85": [54, 36, 116, 56], "16": [119, 36, 170, 56]}
+  },
+  {
+    "name": "macos-cyberduck-open", "image": "macos-cyberduck.png",
+    "os": "macOS", "app": "Cyberduck",
+    "instruction": "Click Open Connection in Cyberduck.",
+    "target": 83, "boxes": {"83": [987, 21, 1177, 106], "72": [1198, 21, 1279, 106], "23": [1486, 21, 1616, 106]}
+  },
+  {
+    "name": "macos-cyberduck-disabled-disconnect", "image": "macos-cyberduck.png",
+    "os": "macOS", "app": "Cyberduck",
+    "instruction": "Click Disconnect in Cyberduck.",
+    "target": null, "expected_reason": "unusable_target", "boxes": {"73": [1620, 21, 1727, 106], "77": [987, 21, 1177, 106], "56": [1486, 21, 1616, 106]}
+  },
+  {
+    "name": "macos-dia-file-menu", "image": "macos-dia.png",
+    "os": "macOS / XQuartz", "app": "Dia",
+    "instruction": "Click the File menu in Dia.",
+    "target": 51, "boxes": {"51": [18, 51, 89, 99], "24": [97, 51, 224, 99], "72": [227, 51, 311, 99], "85": [314, 51, 424, 99]}
+  },
+  {
+    "name": "macos-dia-save", "image": "macos-dia.png",
+    "os": "macOS / XQuartz", "app": "Dia",
+    "instruction": "Click Save, the plain floppy-disk icon in Dia's main toolbar.",
+    "target": 33, "boxes": {"33": [164, 103, 232, 170], "72": [237, 103, 306, 170], "38": [91, 103, 159, 170]}
+  },
+  {
+    "name": "macos-hello-click", "image": "macos-hello.png",
+    "os": "macOS Sonoma", "app": "NAppGUI HelloWorld",
+    "instruction": "Click the Click Me! button in Hello, World!",
+    "target": 27, "boxes": {"27": [6, 54, 254, 78]}
+  },
+  {
+    "name": "macos-vivaldi-search", "image": "macos-vivaldi.png",
+    "os": "macOS Sonoma", "app": "Vivaldi",
+    "instruction": "Click the Search button on the Wikipedia page in Vivaldi.",
+    "target": 10, "boxes": {"10": [1543, 176, 1680, 236], "20": [732, 176, 1541, 236]}
+  },
+  {
+    "name": "macos-vivaldi-absent-submit", "image": "macos-vivaldi.png",
+    "os": "macOS Sonoma", "app": "Vivaldi",
+    "instruction": "Click the Submit button on the Wikipedia page.",
+    "target": null, "expected_reason": "ambiguous_target", "boxes": {"33": [1543, 176, 1680, 236], "30": [732, 176, 1541, 236]}
+  },
+  {
+    "name": "krita-animation-workspace", "image": "krita-animation-workspace.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click the File menu in Krita.",
+    "target": 1, "boxes": {"1": [4, 3, 40, 18], "2": [42, 3, 75, 18]}
+  },
+  {
+    "name": "krita-pixel-brush", "image": "krita-pixel-brush.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click the Presets tab in the Krita brush editor.",
+    "target": 1, "boxes": {"1": [5, 46, 64, 72]}
+  },
+  {
+    "name": "krita-pop-up-palette", "image": "krita-pop-up-palette.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click the 100% zoom control below the Krita pop-up palette.",
+    "target": 1, "boxes": {"1": [93, 404, 175, 436]}
+  },
+  {
+    "name": "krita-profile-picker", "image": "krita-profile-picker.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click the RGB/Alpha model dropdown in the Krita Profile Picker.",
+    "target": 1, "boxes": {"1": [55, 36, 228, 65]}
+  },
+  {
+    "name": "krita-layer-menu", "image": "krita-layer-menu.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click Remove Layer in the open Krita layer menu.",
+    "target": 1, "boxes": {"1": [303, 24, 505, 47]}
+  },
+  {
+    "name": "krita-resource-manager", "image": "krita-resource-manager.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click Cancel in the Krita Resource Manager.",
+    "target": 1, "boxes": {"1": [672, 548, 754, 575]}
+  },
+  {
+    "name": "krita-brush-editor", "image": "krita-brush-editor.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click the Brush section heading in the Krita brush editor.",
+    "target": 1, "boxes": {"1": [187, 103, 250, 130]}
+  },
+  {
+    "name": "krita-shape-docker", "image": "krita-shape-docker.png",
+    "os": "Unspecified", "app": "Krita",
+    "instruction": "Click the Text shape in the Add Shape docker.",
+    "target": 1, "boxes": {"1": [274, 124, 313, 169]}
+  },
+  {
+    "name": "inkscape-align-distribute", "image": "inkscape-align-distribute.png",
+    "os": "Unspecified", "app": "Inkscape",
+    "instruction": "Click the Selection Area dropdown in Align and Distribute.",
+    "target": 1, "boxes": {"1": [794, 148, 938, 182]}
+  },
+  {
+    "name": "inkscape-gradient-panel", "image": "inkscape-gradient-panel.png",
+    "os": "Unspecified", "app": "Inkscape",
+    "instruction": "Click the close button on the floating Fill and Stroke panel.",
+    "target": 1, "boxes": {"1": [821, 112, 850, 139]}
+  },
+  {
+    "name": "inkscape-fill-stroke", "image": "inkscape-fill-stroke.png",
+    "os": "Unspecified", "app": "Inkscape",
+    "instruction": "Click the Stroke style tab in the right-hand panel.",
+    "target": 1, "boxes": {"1": [1227, 168, 1374, 207]}
+  },
+  {
+    "name": "inkscape-document-properties", "image": "inkscape-document-properties.png",
+    "os": "Unspecified", "app": "Inkscape",
+    "instruction": "Click the Snap tab in Document Properties.",
+    "target": 1, "boxes": {"1": [216, 80, 293, 118]}
+  },
+  {
+    "name": "audacity-recording", "image": "audacity-recording.png",
+    "os": "Windows", "app": "Audacity",
+    "instruction": "Click the square Stop button in the Audacity transport toolbar.",
+    "target": 1, "boxes": {"1": [122, 52, 170, 100]}
+  },
+  {
+    "name": "audacity-windows-8-editor", "image": "audacity-windows-8-editor.png",
+    "os": "Windows 8", "app": "Audacity",
+    "instruction": "Click the green Play button in Audacity.",
+    "target": 1, "boxes": {"1": [83, 66, 124, 112]}
+  },
+  {
+    "name": "vlc-classic-player", "image": "vlc-classic-player.png",
+    "os": "Windows", "app": "VLC",
+    "instruction": "Click the Play button on the bottom left of VLC.",
+    "target": 1, "boxes": {"1": [8, 518, 35, 549]}
+  },
+  {
+    "name": "vlc-windows-11-windows", "image": "vlc-windows-11-windows.png",
+    "os": "Windows 11", "app": "VLC",
+    "instruction": "Click Open File in the left VLC window.",
+    "target": 1, "boxes": {"1": [236, 672, 353, 729]}
+  },
+  {
+    "name": "gimp-debian-xfce", "image": "gimp-debian-xfce.png",
+    "os": "Debian / Xfce", "app": "GIMP",
+    "instruction": "Click Archivo in the GIMP menu bar.",
+    "target": 1, "boxes": {"1": [0, 25, 59, 59]}
+  },
+  {
+    "name": "obs-studio-controls", "image": "obs-studio-controls.png",
+    "os": "Unspecified", "app": "OBS Studio",
+    "instruction": "Click the settings button in the OBS Controls panel.",
+    "target": 1, "boxes": {"1": [1631, 929, 1831, 963]}
+  },
+  {
+    "name": "obs-studio-audio-settings", "image": "obs-studio-audio-settings.png",
+    "os": "Unspecified", "app": "OBS Studio",
+    "instruction": "Click Cancel at the bottom of OBS Settings.",
+    "target": 1, "boxes": {"1": [778, 709, 890, 749]}
+  },
+  {
+    "name": "obs-studio-french-main-window", "image": "obs-studio-french-main-window.png",
+    "os": "Unspecified", "app": "OBS Studio",
+    "instruction": "Click Paramètres in the OBS controls panel.",
+    "target": 1, "boxes": {"1": [1364, 806, 1585, 835]}
+  },
+  {
+    "name": "gimp-levels-dialog", "image": "gimp-levels-dialog.png",
+    "os": "Unspecified", "app": "GIMP",
+    "instruction": "Click OK in the GIMP Levels dialog.",
+    "target": 1, "boxes": {"1": [442, 23, 521, 65]}
+  },
+  {
+    "name": "gimp-curves-dialog", "image": "gimp-curves-dialog.png",
+    "os": "Unspecified", "app": "GIMP",
+    "instruction": "Click Reset at the top of the GIMP Curves dialog.",
+    "target": 1, "boxes": {"1": [278, 22, 365, 64]}
+  },
+  {
+    "name": "gimp-crop-options", "image": "gimp-crop-options.png",
+    "os": "Unspecified", "app": "GIMP",
+    "instruction": "Click the Highlight opacity field in GIMP Crop Tool Options.",
+    "target": 1, "boxes": {"1": [26, 429, 314, 455]}
+  },
+  {
+    "name": "gimp-scale-dialog", "image": "gimp-scale-dialog.png",
+    "os": "Unspecified", "app": "GIMP",
+    "instruction": "Click the Scale button at the bottom of the GIMP Scale dialog.",
+    "target": 1, "boxes": {"1": [180, 143, 263, 170]}
+  },
+  {
+    "name": "gimp-export-dialog", "image": "gimp-export-dialog.png",
+    "os": "Unspecified", "app": "GIMP",
+    "instruction": "Click Export in the GIMP Export Image dialog.",
+    "target": 1, "boxes": {"1": [739, 25, 824, 65]}
+  },
+  {
+    "name": "gimp-levels-options", "image": "gimp-levels-options.png",
+    "os": "Unspecified", "app": "GIMP",
+    "instruction": "Click the plus button next to Radius in the GIMP Levels Tool Options.",
+    "target": 1, "boxes": {"1": [308, 141, 330, 168]}
+  },
+  {
+    "name": "obs-studio-audio-settings-disabled-apply", "image": "obs-studio-audio-settings.png",
+    "os": "Unspecified", "app": "OBS Studio",
+    "instruction": "Click Apply in OBS Settings.",
+    "target": null, "expected_reason": "unusable_target", "boxes": {"1": [671, 712, 781, 749], "2": [778, 709, 890, 749]}
+  },
+  {
+    "name": "gimp-crop-options-disabled-auto-shrink", "image": "gimp-crop-options.png",
+    "os": "Unspecified", "app": "GIMP",
+    "instruction": "Click Auto Shrink in GIMP Crop Tool Options.",
+    "target": null, "expected_reason": "unusable_target", "boxes": {"1": [30, 485, 318, 517], "2": [26, 429, 314, 455]}
+  }
+]

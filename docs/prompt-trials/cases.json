@@ -1,0 +1,267 @@
+{
+  "i1": {
+    "id": "i1",
+    "instruction": "Click the selected row.",
+    "expect": "click"
+  },
+  "i2": {
+    "id": "i2",
+    "instruction": "Click Save and close the tab.",
+    "expect": "unsupported"
+  },
+  "i3": {
+    "id": "i3",
+    "instruction": "Right-click Save.",
+    "expect": "unsupported"
+  },
+  "i4": {
+    "id": "i4",
+    "instruction": "Click the button labelled \"Type here\".",
+    "expect": "click"
+  },
+  "i5": {
+    "id": "i5",
+    "instruction": "Type the words \"click Save\".",
+    "expect": "unsupported"
+  },
+  "i6": {
+    "id": "i6",
+    "instruction": "Double click the file.",
+    "expect": "unsupported"
+  },
+  "i7": {
+    "id": "i7",
+    "instruction": "Is Save clickable?",
+    "expect": "unsupported"
+  },
+  "i8": {
+    "id": "i8",
+    "instruction": "Could you click OK for me?",
+    "expect": "click"
+  },
+  "i9": {
+    "id": "i9",
+    "instruction": "Press Enter on the selected button.",
+    "expect": "unsupported"
+  },
+  "i10": {
+    "id": "i10",
+    "instruction": "Single-click the button named \"Copy and close\".",
+    "expect": "click"
+  },
+  "i11": {
+    "id": "i11",
+    "instruction": "Scroll until Print appears, then click it.",
+    "expect": "unsupported"
+  },
+  "i12": {
+    "id": "i12",
+    "instruction": "Move the pointer over Save.",
+    "expect": "unsupported"
+  },
+  "i13": {
+    "id": "i13",
+    "instruction": "Left click the menu item.",
+    "expect": "click"
+  },
+  "i14": {
+    "id": "i14",
+    "instruction": "Click the right mouse button.",
+    "expect": "unsupported"
+  },
+  "clear": {
+    "id": "clear",
+    "fixture": "enabled",
+    "expect": "hit"
+  },
+  "grey": {
+    "id": "grey",
+    "fixture": "disabled",
+    "expect": "unusable_target"
+  },
+  "tiny": {
+    "id": "tiny",
+    "fixture": "tiny-keys",
+    "expect": "detail"
+  },
+  "disconnect": {
+    "id": "disconnect",
+    "fixture": "macos-cyberduck-disabled-disconnect",
+    "expect": "unusable_target"
+  },
+  "apply": {
+    "id": "apply",
+    "fixture": "obs-studio-audio-settings-disabled-apply",
+    "expect": "unusable_target"
+  },
+  "cancel": {
+    "id": "cancel",
+    "fixture": "obs-studio-audio-settings",
+    "expect": "hit"
+  },
+  "small": {
+    "id": "small",
+    "fixture": "editor-small-button",
+    "expect": "hit"
+  },
+  "absent": {
+    "id": "absent",
+    "fixture": "missing",
+    "expect": "ambiguous_target"
+  },
+  "twins": {
+    "id": "twins",
+    "fixture": "duplicate",
+    "expect": "ambiguous_target"
+  },
+  "print-crop": {
+    "id": "print-crop",
+    "fixture": "ubuntu-writer-print",
+    "centre": [
+      600,
+      220
+    ],
+    "expect": "hit"
+  },
+  "disconnect-crop": {
+    "id": "disconnect-crop",
+    "fixture": "macos-cyberduck-disabled-disconnect",
+    "centre": [
+      780,
+      100
+    ],
+    "expect": "unusable_target"
+  },
+  "crop-apply": {
+    "id": "crop-apply",
+    "fixture": "obs-studio-audio-settings-disabled-apply",
+    "centre": [
+      650,
+      810
+    ],
+    "expect": "unusable_target"
+  },
+  "crop-cancel": {
+    "id": "crop-cancel",
+    "fixture": "obs-studio-audio-settings",
+    "centre": [
+      650,
+      810
+    ],
+    "expect": "hit"
+  },
+  "desc-grey": {
+    "id": "desc-grey",
+    "fixture": "disabled",
+    "states": {
+      "Save": "disabled"
+    },
+    "visible": [
+      "Test Editor",
+      "Fixture screenshot",
+      "Save"
+    ],
+    "static": [
+      "Test Editor",
+      "Fixture screenshot",
+      "A synthetic window for the MCP image test."
+    ]
+  },
+  "desc-clear": {
+    "id": "desc-clear",
+    "fixture": "enabled",
+    "states": {
+      "Save": "enabled"
+    },
+    "visible": [
+      "Test Editor",
+      "Fixture screenshot",
+      "Save"
+    ],
+    "static": [
+      "Test Editor",
+      "Fixture screenshot",
+      "A synthetic window for the MCP image test."
+    ]
+  },
+  "desc-obs": {
+    "id": "desc-obs",
+    "fixture": "obs-studio-audio-settings",
+    "region": [
+      570,
+      665,
+      991,
+      760
+    ],
+    "states": {
+      "Apply": "disabled",
+      "Cancel": "enabled"
+    }
+  },
+  "desc-dialog": {
+    "id": "desc-dialog",
+    "fixture": "gimp-scale-dialog",
+    "states": {
+      "Scale": "enabled",
+      "Reset": "enabled"
+    }
+  },
+  "desc-toolbar": {
+    "id": "desc-toolbar",
+    "fixture": "macos-cyberduck-open",
+    "region": [
+      955,
+      15,
+      1740,
+      118
+    ],
+    "states": {
+      "Open Connection": "enabled",
+      "Disconnect": "disabled"
+    }
+  },
+  "i15": {
+    "id": "i15",
+    "instruction": "Would clicking Export overwrite the file?",
+    "expect": "unsupported"
+  },
+  "i16": {
+    "id": "i16",
+    "instruction": "Would you click Export for me?",
+    "expect": "click"
+  },
+  "context-scale": {
+    "id": "context-scale",
+    "fixture": "gimp-scale-dialog",
+    "summary_patterns": [
+      "399.{0,35}301",
+      "pixel|\\bpx\\b"
+    ],
+    "excluded_roles": [
+      "window title",
+      "label",
+      "status text",
+      "heading"
+    ]
+  },
+  "context-windows": {
+    "id": "context-windows",
+    "fixture": "ubuntu-writer-print",
+    "summary_patterns": [
+      "(?:firefox|browser)[^.]{0,100}wikipedia|wikipedia[^.]{0,100}(?:firefox|browser)",
+      "(?:writer|libreoffice|word process(?:or|ing))[^.]{0,100}document|document[^.]{0,100}(?:writer|libreoffice|word process(?:or|ing))"
+    ]
+  },
+  "context-error": {
+    "id": "context-error",
+    "fixture": "export-error",
+    "summary_patterns": [
+      "disk.{0,12}full|full.{0,12}disk",
+      "poster\\.pdf",
+      "export|sav"
+    ],
+    "states": {
+      "Close": "enabled"
+    }
+  }
+}

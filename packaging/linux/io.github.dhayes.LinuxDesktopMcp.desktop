@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Desktop MCP
+Comment=Share a display with your MCP client
+Exec=/usr/bin/linux-desktop-mcp --desktop-ui
+Icon=io.github.dhayes.LinuxDesktopMcp
+StartupWMClass=linux-desktop-mcp
+Terminal=false
+Categories=Utility;
