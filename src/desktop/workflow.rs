@@ -183,7 +183,7 @@ impl Step {
                 session_id,
                 control,
                 target_ref,
-                image_result: None,
+                _image_result: (),
                 expected_result,
                 expected_focus_ref,
                 window_frame_id: evidence,
@@ -196,7 +196,7 @@ impl Step {
                 session_id,
                 control: None,
                 target_ref: Some(target_ref),
-                image_result: None,
+                _image_result: (),
                 expected_result: None,
                 expected_focus_ref: None,
                 window_frame_id: None,
@@ -834,23 +834,6 @@ async fn observe_at_end(
         .and_then(|result| result.structured_content)
         .unwrap_or_else(|| json!({"status":"unavailable"}));
     }
-    if data["window"]["coverage_reason"] == "icon_geometry_unavailable" {
-        let desktop = if matches!(view, Observation::Context) {
-            Some(data["desktop"].clone())
-        } else {
-            read(
-                Request::InspectDesktop {
-                    session_id: session_id.to_owned(),
-                },
-                cancel,
-            )
-            .await
-            .and_then(|result| result.structured_content)
-        };
-        if let Some(recovery) = desktop.as_ref().and_then(list_view_recovery) {
-            data["window"]["recovery"] = recovery;
-        }
-    }
     if matches!(view, Observation::Context) {
         let status = read(Request::Status, cancel)
             .await
@@ -928,23 +911,6 @@ fn context_guidance(window: &Value) -> &'static str {
     }
 }
 
-fn list_view_recovery(desktop: &Value) -> Option<Value> {
-    let app = desktop["windows"].as_array()?.iter().find(|window| {
-        window["focused"] == true
-            && window["visibility"] == "fully_visible"
-            && window["app"]
-                .as_str()
-                .is_some_and(|app| app.eq_ignore_ascii_case("nemo"))
-    })?["app"]
-        .as_str()?;
-    Some(json!({
-        "reason":"The focused file manager exposes verifiable file items in List View.",
-        "window":{"app":app},
-        "steps":[{"op":"shortcut","key":"2","modifiers":["ctrl"]}],
-        "observe":"window"
-    }))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -985,21 +951,6 @@ mod tests {
             )
             .is_none()
         );
-    }
-
-    #[test]
-    fn list_view_proposal_requires_the_verified_focused_file_manager() {
-        let mut desktop =
-            json!({"windows":[{"app":"Nemo","focused":true,"visibility":"fully_visible"}]});
-        assert_eq!(
-            list_view_recovery(&desktop).unwrap()["steps"][0]["key"],
-            "2"
-        );
-        desktop["windows"][0]["focused"] = json!(false);
-        assert!(list_view_recovery(&desktop).is_none());
-        desktop["windows"][0]["focused"] = json!(true);
-        desktop["windows"][0]["app"] = json!("Another application");
-        assert!(list_view_recovery(&desktop).is_none());
     }
 
     #[test]

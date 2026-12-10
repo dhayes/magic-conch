@@ -38,7 +38,7 @@ use crate::{
         AccessibleClickTarget, Action, FrameTarget, InputPace, InputPlan, PointerContext,
         ReferenceUse,
     },
-    observation::{AccessibleControl, ControlQuery, ControlState, ImageResultQuery},
+    observation::{AccessibleControl, ControlQuery, ControlState},
     verification::click::{InputDispatch, Verification},
     wayland::{CaptureInfo, FrameGeometry, Sharing},
     x11,
@@ -106,7 +106,11 @@ pub(crate) async fn preview_without_model(
 fn scrub_monitor_status(result: &mut CallToolResult) {
     // Older panels included implementation details in status.
     if let Some(fields) = &mut result.structured_content {
-        let mut changed = false;
+        let mut changed = fields.as_object_mut().is_some_and(|object| {
+            object
+                .remove("supports_accessibility_image_results")
+                .is_some()
+        });
         if let Some(protocol) = fields
             .as_object_mut()
             .and_then(|object| object.remove("window_protocol_v1"))
@@ -785,7 +789,6 @@ impl Controller {
             "supports_accessibility_controls": supports_accessibility_controls,
             "supports_accessibility_readiness": supports_accessibility_controls,
             "accessibility_readiness": {"status": readiness, "message": readiness.message()},
-            "supports_accessibility_image_results": supports_accessibility_controls,
             "supports_accessible_click": supports_accessibility_controls,
             "supports_click_verification": supports_accessibility_controls,
             "supports_paced_click_verification": supports_accessibility_controls,
@@ -1358,9 +1361,6 @@ impl Controller {
                         Request::AccessibilityControl(query) => {
                             Ok(self.find_control(&session, &session_id, query).await)
                         }
-                        Request::AccessibilityImageResult(query) => {
-                            Ok(self.find_image_result(&session, &session_id, query).await)
-                        }
                         _ => self.describe_live(capture(), &session_id, None).await,
                     }
                 },
@@ -1417,79 +1417,21 @@ impl Controller {
         sharing: &x11::Sharing,
         query: &ControlQuery,
     ) -> Result<ControlObservation, String> {
-        Self::lookup_accessible_matches(
-            sharing,
-            &AccessibleClickTarget::Control(query.clone()),
-            false,
-        )
-        .await
-        .map(|(scope, controls)| ControlObservation {
-            window: (&scope).into(),
-            controls: controls
-                .into_iter()
-                .map(|matched| matched.control)
-                .collect(),
-        })
-        .map_err(|failure| failure.reason)
-    }
-
-    async fn find_image_result(
-        &self,
-        session: &Session,
-        session_id: &str,
-        query: ImageResultQuery,
-    ) -> CallToolResult {
-        use crate::observation::accessibility_unavailable;
-        if let Err(reason) = query.validate() {
-            return tool_error(reason);
-        }
-        let Session::X11(sharing) = session else {
-            return accessibility_unavailable(
-                "Image result lookup is unavailable in this session. Use screenshot.",
-            );
-        };
-        let Ok(_permit) = self.desktop_slot.try_acquire() else {
-            return accessibility_unavailable("Another desktop operation is in progress.");
-        };
-        let input_revision = self.state.lock().unwrap().input_revision;
-        let started = std::time::Instant::now();
-        let ordinal = query.ordinal;
-        let result = Self::lookup_accessible_matches(
-            sharing,
-            &AccessibleClickTarget::ImageResult(query),
-            false,
-        )
-        .await;
-        let state = self.state.lock().unwrap();
-        if state.session_id != session_id || state.input_revision != input_revision {
-            return accessibility_unavailable("The desktop changed during the lookup.");
-        }
-        drop(state);
-        let matched = match result {
-            Ok((_, mut controls)) if controls.len() == 1 => controls.remove(0),
-            Ok(_) => return accessibility_unavailable("The image result could not be verified."),
-            Err(failure) => {
-                return CallToolResult::structured(json!({
-                    "status": failure.status,
-                    "source": "accessibility",
-                    "reason": failure.reason,
-                }));
-            }
-        };
-        CallToolResult::structured(json!({
-            "status": "matched",
-            "source": "accessibility",
-            "session_id": session_id,
-            "ordinal": ordinal,
-            "control": matched.control,
-            "coverage": {"scope":"focused_shared_window"},
-            "timing_ms": {"lookup": started.elapsed().as_millis()},
-        }))
+        Self::lookup_accessible_matches(sharing, query, false)
+            .await
+            .map(|(scope, controls)| ControlObservation {
+                window: (&scope).into(),
+                controls: controls
+                    .into_iter()
+                    .map(|matched| matched.control)
+                    .collect(),
+            })
+            .map_err(|failure| failure.reason)
     }
 
     async fn lookup_accessible_matches(
         sharing: &x11::Sharing,
-        target: &AccessibleClickTarget,
+        query: &ControlQuery,
         for_click: bool,
     ) -> Result<(x11::AccessibilityScope, Vec<MatchedControl>), AccessibleTargetFailure> {
         let lookup = async {
@@ -1498,29 +1440,12 @@ impl Controller {
                     "Unable to verify the focused window on the shared display.",
                 )
             })?;
-            let controls = match target {
-                AccessibleClickTarget::Reference(..) => {
-                    return Err(AccessibleTargetFailure::new(
-                        "stale_ref",
-                        "Use the current reference resolver.",
-                    ));
-                }
-                AccessibleClickTarget::Control(query) => {
-                    accessibility::lookup(&scope, query, for_click)
-                        .await
-                        .map_err(AccessibleTargetFailure::unavailable)?
-                }
-                AccessibleClickTarget::ImageResult(query) => vec![
-                    accessibility::image_result(&scope, query, for_click)
-                        .await
-                        .map_err(|failure| {
-                            AccessibleTargetFailure::new(failure.status, failure.reason)
-                        })?,
-                ],
-            };
+            let controls = accessibility::lookup(&scope, query, for_click)
+                .await
+                .map_err(AccessibleTargetFailure::unavailable)?;
             let bounds: Vec<_> = controls
                 .iter()
-                .flat_map(MatchedControl::verification_bounds)
+                .map(|matched| matched.control.bounds)
                 .collect();
             sharing
                 .recheck_accessibility_scope(&scope, &bounds)
@@ -1544,12 +1469,15 @@ impl Controller {
         target: AccessibleClickTarget,
         pointer_arrived: bool,
     ) -> Result<AccessibleTarget, AccessibleTargetFailure> {
-        if let AccessibleClickTarget::Reference(token, usage) = target {
-            return self
-                .resolve_reference(sharing, session_id, &token, usage, pointer_arrived)
-                .await;
-        }
-        let (scope, mut controls) = Self::lookup_accessible_matches(sharing, &target, true).await?;
+        let query = match target {
+            AccessibleClickTarget::Reference(token, usage) => {
+                return self
+                    .resolve_reference(sharing, session_id, &token, usage, pointer_arrived)
+                    .await;
+            }
+            AccessibleClickTarget::Control(query) => query,
+        };
+        let (scope, mut controls) = Self::lookup_accessible_matches(sharing, &query, true).await?;
         let matched = match controls.len() {
             0 => {
                 return Err(AccessibleTargetFailure::new(
@@ -3097,6 +3025,22 @@ fn login_monitor_reason(result: Result<()>) -> String {
 mod tests {
     use super::*;
     use crate::input::{Drag, DragPoint, Event, Point, PointerButton};
+
+    #[test]
+    fn old_panel_status_only_advertises_supported_selectors() {
+        let mut status = CallToolResult::structured(json!({
+            "supports_accessibility_image_results": true,
+            "supports_reference_click": true,
+        }));
+        scrub_monitor_status(&mut status);
+        let expected = json!({"supports_reference_click": true});
+        assert_eq!(status.structured_content.as_ref(), Some(&expected));
+        let text = &status.content[0].as_text().unwrap().text;
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(text).unwrap(),
+            expected
+        );
+    }
 
     #[tokio::test]
     async fn helpers_keep_the_running_image_after_package_replacement() {
@@ -4673,13 +4617,10 @@ mod tests {
                 transition: None,
                 window_frame_id: None,
                 session_id: lease.session_id.clone(),
-                control: (pace != InputPace::Slow).then(|| ControlQuery {
+                _image_result: (),
+                control: Some(ControlQuery {
                     name: "Preview".into(),
                     role: Some("button".into()),
-                }),
-                image_result: (pace == InputPace::Slow).then_some(ImageResultQuery {
-                    ordinal: 3,
-                    collection_name: None,
                 }),
                 expected_result: (pace == InputPace::Slow).then(|| {
                     crate::verification::click::ExpectedResult {
@@ -4743,9 +4684,6 @@ mod tests {
                             AccessibleClickTarget::Reference(..) => panic!("unexpected reference"),
                             AccessibleClickTarget::Control(query) => {
                                 assert_eq!(query.name, "Preview")
-                            }
-                            AccessibleClickTarget::ImageResult(query) => {
-                                assert_eq!(query.ordinal, 3)
                             }
                         }
                         let events = app.events.lock().unwrap();
@@ -4822,7 +4760,7 @@ mod tests {
                     role: Some("button".into()),
                 }),
                 window_frame_id: Some(token),
-                image_result: None,
+                _image_result: (),
                 target_ref: None,
                 transition: None,
                 expected_result: None,
@@ -4890,7 +4828,7 @@ mod tests {
                     name: "Preview".into(),
                     role: Some("button".into()),
                 }),
-                image_result: None,
+                _image_result: (),
                 expected_result: None,
             });
             let lease = Lease {

@@ -75,7 +75,6 @@ pub(crate) enum Request {
         exact: Option<crate::observation::ControlQuery>,
     },
     AccessibilityControl(crate::observation::ControlQuery),
-    AccessibilityImageResult(crate::observation::ImageResultQuery),
     Input(Action),
     // Old panels have different consent and target guarantees.
     InputV2(Action),
@@ -94,9 +93,7 @@ impl Request {
             Self::InspectDesktop { .. } => "inspect_desktop",
             Self::FocusContext { .. } => "X11 workflow focus",
             Self::InspectWindow { .. } => "inspect_window",
-            Self::AccessibilityControl(_) | Self::AccessibilityImageResult(_) => {
-                "accessibility lookup"
-            }
+            Self::AccessibilityControl(_) => "accessibility lookup",
             Self::LocateVisual(_) | Self::FocusedDescription(_) | Self::Description => {
                 "describe_screen"
             }

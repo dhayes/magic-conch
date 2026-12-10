@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tokio::time::{Instant as Clock, sleep, sleep_until, timeout};
 
 use crate::keyboard_input::{NamedKey, validate_text};
-use crate::observation::{ControlQuery, ImageResultQuery};
+use crate::observation::ControlQuery;
 use crate::verification::{
     Region,
     click::{ExpectedResult, InputDispatch},
@@ -98,8 +98,10 @@ pub(crate) struct AccessibleClick {
     #[schemars(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_frame_id: Option<String>,
-    /// One-based position of a visible thumbnail in a supported web image-results grid.
-    pub image_result: Option<ImageResultQuery>,
+    // Older adapters serialize this unused field as null for ordinary clicks.
+    #[serde(rename = "image_result", default, skip_serializing)]
+    #[schemars(skip)]
+    pub _image_result: (),
     /// Control reference from inspect_window or desktop panel reference from inspect_desktop in the current sharing session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_ref: Option<String>,
@@ -136,7 +138,6 @@ pub(crate) enum ReferenceUse {
 #[derive(Clone)]
 pub(crate) enum AccessibleClickTarget {
     Control(ControlQuery),
-    ImageResult(ImageResultQuery),
     Reference(String, ReferenceUse),
 }
 
@@ -156,19 +157,16 @@ impl AccessibleClick {
                 "Supply a reference and distinct checkbox states for a transition. Omit expected_result.",
             );
         }
-        match (&self.control, &self.image_result, &self.target_ref) {
-            (Some(control), None, None) => {
+        match (&self.control, &self.target_ref) {
+            (Some(control), None) => {
                 control.validate()?;
                 Ok(AccessibleClickTarget::Control(control.clone()))
             }
-            (None, Some(image_result), None) => {
-                image_result.validate()?;
-                Ok(AccessibleClickTarget::ImageResult(image_result.clone()))
-            }
-            (None, None, Some(token)) if valid_reference(token) => Ok(
-                AccessibleClickTarget::Reference(token.clone(), ReferenceUse::Click),
-            ),
-            _ => Err("Supply exactly one of control, image_result or a valid target_ref."),
+            (None, Some(token)) if valid_reference(token) => Ok(AccessibleClickTarget::Reference(
+                token.clone(),
+                ReferenceUse::Click,
+            )),
+            _ => Err("Supply exactly one of control or a valid target_ref."),
         }
     }
 }
@@ -418,13 +416,9 @@ impl Action {
             return Err("Supply a valid expected_focus_ref from inspect_window.");
         }
         if let Self::ClickAccessible(click) = self
-            && (click.transition.is_some()
-                || click.expected_result.is_some()
-                || click.image_result.is_some())
+            && (click.transition.is_some() || click.expected_result.is_some())
         {
-            return Err(
-                "Omit transition, expected_result and image_result when supplying expected_focus_ref.",
-            );
+            return Err("Omit transition and expected_result when supplying expected_focus_ref.");
         }
         Ok(())
     }
@@ -1102,6 +1096,20 @@ mod tests {
     }
 
     #[test]
+    fn old_adapters_can_send_a_null_image_selector_with_named_clicks() {
+        let request =
+            serde_json::json!({"session_id":"test","control":{"name":"OK"},"image_result":null});
+        let click: AccessibleClick = serde_json::from_value(request).unwrap();
+        assert!(click.target().is_ok());
+        assert!(
+            serde_json::to_value(click)
+                .unwrap()
+                .get("image_result")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn scoped_named_clicks_carry_window_evidence_only_on_the_internal_wire() {
         use serde_json::json;
 
@@ -1183,7 +1191,6 @@ mod tests {
         for args in [
             json!({"target_ref":reference,"transition":{"from":{"checked":false},"to":{"checked":true}}}),
             json!({"control":{"name":"Work"},"expected_result":{"control":{"name":"Preview"}}}),
-            json!({"image_result":{"ordinal":1}}),
         ] {
             let mut args = args;
             args["session_id"] = json!("active");

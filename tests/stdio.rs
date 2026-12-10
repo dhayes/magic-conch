@@ -209,7 +209,8 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
         assert!(description.contains("Observe possible side effects before retrying"));
         let direct = &accessible["inputSchema"];
         assert_eq!(direct["required"], json!(["session_id"]));
-        for field in ["control", "image_result", "expected_result", "expected_focus_ref"] {
+        assert!(direct["properties"].get("image_result").is_none());
+        for field in ["control", "expected_result", "expected_focus_ref"] {
             assert!(direct["properties"].get(field).is_some());
         }
         for name in ["type_text", "press_key", "press_shortcut"] {
@@ -1025,7 +1026,7 @@ async fn focused_description_is_discoverable_and_preserves_omitted_arguments() {
                 "control":{"name":"Save","role":"button"}
             }}),
         ).await;
-        assert_description_error(&both, "Supply at most one of question, locate, control, or image_result");
+        assert_description_error(&both, "Supply at most one of question, locate, or control");
         let unsupported = request(
             &mut input, &mut output, 7, "tools/call",
             json!({"name":"describe_screen","arguments":{"control":{"name":"Save","role":"button"}}}),
@@ -1181,9 +1182,9 @@ async fn newer_adapter_checks_panel_capabilities_before_using_new_requests() {
         }}});
         let old_click_status = json!({"status":"sharing","supports_click_verification":true});
         let verified = json!({"status":"sent","input_dispatch":"dispatched","verification":{"status":"verified"}});
-        let direct_arguments = json!({"session_id":"test","image_result":{"ordinal":3}});
+        let direct_arguments = json!({"session_id":"test","control":{"name":"Save","role":"button"}});
         let direct_request = json!({"InputV2":{"ClickAccessible":{
-            "session_id":"test","image_result":{"ordinal":3},"control":null,"expected_result":null
+            "session_id":"test","control":{"name":"Save","role":"button"},"expected_result":null
         }}});
         let right_arguments = json!({
             "session_id":"test","frame_id":"old-frame","x":10,"y":10
