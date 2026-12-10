@@ -154,6 +154,7 @@ impl Controller {
                 focus: None,
                 nodes: vec![node],
                 partial_reason: None,
+                traversal: None,
             }
         } else {
             match accessibility::inspect(
@@ -237,6 +238,9 @@ impl Controller {
             "coverage":if inspection.partial_reason.is_some() { "partial" } else { "complete" }, "nodes":nodes});
         if request.document_only {
             data["document_only"] = json!(true);
+        }
+        if let Some((visited_nodes, node_limit)) = inspection.traversal {
+            data["traversal"] = json!({"visited_nodes":visited_nodes,"node_limit":node_limit});
         }
         // The native focus was checked against the observed provider window. A
         // keyboard token is usable once, and only while X11 still verifies it.

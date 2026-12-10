@@ -107,6 +107,7 @@ async fn workflow_focus_context_binds_only_the_native_focused_client() -> Result
         request(Request::FocusContext {
             session_id: session_id.to_owned(),
             control: None,
+            report_mismatch: None,
             window: WindowMatch {
                 app: Some(app.to_owned()),
                 title_contains: Some("RÉSUMÉ".to_owned()),
@@ -135,6 +136,36 @@ async fn workflow_focus_context_binds_only_the_native_focused_client() -> Result
     assert_eq!(observe("FixtureEditor").await?, json!({"status":"miss"}));
     focus(&x11, root.root, active, other).await?;
     assert_eq!(observe("FixtureEditor").await?, json!({"status":"miss"}));
+    let mut client = Adapter::start().await?;
+    let reply = client.tool_reply("desktop_steps", json!({
+        "request_id":"switch-using-a-stale-title","session_id":session_id,
+        "steps":[
+            {"op":"wait","window":{"app":"FixtureEditor","title_contains":"Résumé"},"mode":"switch","timeout_ms":3500},
+            {"op":"key","key":"enter"}
+        ],
+    })).await?;
+    let result = &reply["structuredContent"];
+    assert_eq!(result["status"], "stopped", "{result}");
+    assert_eq!(result["steps"].as_array().unwrap().len(), 1);
+    let first = &result["steps"][0];
+    assert_eq!(first["status"], "window_mismatch", "{result}");
+    assert_eq!(first["reason_code"], "title_mismatch");
+    assert_eq!(first["observed_app"], "FixtureEditor");
+    assert!(first["elapsed_ms"].as_u64().unwrap() < 3500);
+    assert!(first.get("managed_window_id").is_none());
+    assert!(!result.to_string().contains("Other page"));
+    let ready = client
+        .tool(
+            "desktop_steps",
+            json!({
+                "request_id":"switch-by-app","session_id":session_id,
+                "steps":[{"op":"wait","window":{"app":"FixtureEditor"},"mode":"switch"}],
+            }),
+        )
+        .await?;
+    assert_eq!(ready["structuredContent"]["steps"][0]["status"], "ok");
+    assert!(ready["structuredContent"]["keyboard_frame_id"].is_string());
+    client.finish().await?;
     focus(&x11, root.root, active, clipped).await?;
     assert_eq!(observe("FixtureEditor").await?, json!({"status":"miss"}));
 

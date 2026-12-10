@@ -122,6 +122,7 @@ jobs:
             targeted_typing_stops_at_gtk_sibling_focus_change_over_stdio \
             identical_gtk_window_geometry_requires_corroborated_focus_over_stdio \
             large_article_named_controls_over_stdio \
+            dense_document_prioritizes_main_content_over_sidebar \
             desktop_overview_lists_visible_windows_over_stdio \
             workflow_focus_context_binds_only_the_native_focused_client \
             desktop_steps_firefox_form_over_stdio \

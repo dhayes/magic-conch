@@ -72,6 +72,8 @@ pub(crate) enum Request {
         window: super::focus_context::WindowMatch,
         #[serde(skip_serializing_if = "Option::is_none")]
         control: Option<crate::observation::ControlQuery>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        report_mismatch: Option<bool>,
     },
     InspectWindow {
         session_id: String,

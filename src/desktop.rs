@@ -789,6 +789,7 @@ impl Controller {
             "supports_keyboard_shortcuts": state.keyboard_scope() != "unavailable",
             "supports_workflow_v1": supports_accessibility_controls && control_granted,
             "supports_workflow_control_wait": supports_accessibility_controls && control_granted,
+            "supports_workflow_switch_wait": supports_accessibility_controls && control_granted,
             "supports_document_inspection": supports_accessibility_controls,
             "supports_status_match": supports_accessibility_controls,
             "supports_screen_text_location": live && perception::screen_text_available(),
@@ -1156,10 +1157,17 @@ impl Controller {
             session_id,
             window,
             control,
+            report_mismatch,
         } = request
         {
             return self
-                .serve_focus_context(socket, &session_id, &window, control.as_ref())
+                .serve_focus_context(
+                    socket,
+                    &session_id,
+                    &window,
+                    control.as_ref(),
+                    report_mismatch.unwrap_or(false),
+                )
                 .await;
         }
         let Some((session, mut lease)) = self.observe() else {

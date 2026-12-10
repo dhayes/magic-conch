@@ -6,8 +6,11 @@ use serde_json::{Value as Json, json};
 use tokio::time::{Instant, timeout, timeout_at};
 
 const MAX_RESULTS: usize = 48;
+const MAX_DOCUMENT_NODES: usize = 4096;
+const MAX_DOCUMENT_QUEUE: usize = 1024;
 const MAX_LABEL: usize = 240;
 const SCAN_CONCURRENCY: usize = 8;
+const PRIORITY_LOOKUP_TIME: Duration = Duration::from_millis(80);
 const SCAN_TIME: Duration = Duration::from_millis(1000);
 const INSPECT_TIME: Duration = Duration::from_millis(2200);
 const STALE_REF: &str = "The referenced element or its window changed. Inspect the window again.";
@@ -59,6 +62,7 @@ pub(in crate::desktop) struct Inspection {
     pub(in crate::desktop) status_match: Option<String>,
     pub(in crate::desktop) nodes: Vec<InspectedNode>,
     pub(in crate::desktop) partial_reason: Option<&'static str>,
+    pub(in crate::desktop) traversal: Option<(usize, usize)>,
 }
 
 pub(in crate::desktop) struct InspectedNode {
@@ -422,6 +426,7 @@ struct Visit {
 const STATUS_BAR: u32 = 54;
 const LABEL: u32 = 29;
 const STATIC_TEXT: u32 = 116;
+const LANDMARK: u32 = 110;
 
 fn status_branch(role: u32, states: StateSet) -> bool {
     !private_branch(role, states) && !document_role(role) && !states.has(EDITABLE) && role != 79
@@ -437,7 +442,51 @@ fn matches_query(query: Option<&str>, name: &str, role: &str) -> bool {
 }
 
 impl Window {
-    async fn children(&self, path: &OwnedObjectPath) -> LookupResult<(Vec<OwnedObjectPath>, bool)> {
+    async fn document_priority(&self) -> (HashSet<OwnedObjectPath>, HashSet<OwnedObjectPath>) {
+        let mut landmarks = CollectionRule::for_roles([LANDMARK]);
+        landmarks
+            .attributes
+            .insert("xml-roles".into(), "main".into());
+        let mut route = HashSet::new();
+        let mut roots = HashSet::new();
+        let documents = self
+            .tree
+            .collection_matches(&self.path, CollectionRule::for_roles([DOCUMENT_WEB]))
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        for document in documents.into_iter().take(4) {
+            let Ok(Some(parents)) = self.tree.visible_parents(&self.path, &document).await else {
+                continue;
+            };
+            let main = self
+                .tree
+                .collection_matches(&document, landmarks.clone())
+                .await;
+            let mut found_main = false;
+            for candidate in main.ok().flatten().into_iter().flatten().take(4) {
+                if let Ok(Some(parents)) = self.tree.visible_parents(&self.path, &candidate).await
+                    && parents.contains_key(&document)
+                {
+                    route.extend(parents.into_keys());
+                    roots.insert(candidate);
+                    found_main = true;
+                }
+            }
+            if !found_main {
+                route.extend(parents.into_keys());
+                roots.insert(document);
+            }
+        }
+        (route, roots)
+    }
+
+    async fn children(
+        &self,
+        path: &OwnedObjectPath,
+        limit: usize,
+    ) -> LookupResult<(Vec<OwnedObjectPath>, bool)> {
         let children: Vec<ObjectRef> = call(
             &self.tree.bus,
             &self.tree.application,
@@ -454,8 +503,7 @@ impl Window {
             if path.as_str() == NULL {
                 continue;
             }
-            if owner != self.tree.application || path.as_str() == ROOT || result.len() >= MAX_NODES
-            {
+            if owner != self.tree.application || path.as_str() == ROOT || result.len() >= limit {
                 partial = true;
             } else {
                 result.push(path);
@@ -659,7 +707,18 @@ async fn inspect_inner(
     match_status: bool,
 ) -> LookupResult<Inspection> {
     let window = Window::open(sharing, within, None).await?;
+    let node_limit = if document_only {
+        MAX_DOCUMENT_NODES
+    } else {
+        MAX_NODES
+    };
+    let queue_limit = if document_only {
+        MAX_DOCUMENT_QUEUE
+    } else {
+        MAX_NODES
+    };
     let query = query.map(|text| text.trim().to_lowercase());
+    let mut preferred = VecDeque::new();
     let mut pending = VecDeque::new();
     let mut deferred = VecDeque::new();
     let mut visited = HashSet::new();
@@ -669,6 +728,8 @@ async fn inspect_inner(
     let mut witness = None;
     let mut focus_route = HashSet::new();
     let mut focus_targets = HashSet::new();
+    let mut document_route = HashSet::new();
+    let mut document_roots = HashSet::new();
     if within.is_none() && !match_status {
         // A wide sidebar can consume the bounded breadth-first scan before
         // reaching the active pane. Use Collection only to order exploration.
@@ -687,7 +748,15 @@ async fn inspect_inner(
                 }
             }
         };
-        let _ = timeout(Duration::from_millis(80), order_by_focus).await;
+        let document_order = async {
+            if document_only {
+                (document_route, document_roots) = window.document_priority().await;
+            }
+        };
+        let _ = tokio::join!(
+            timeout(PRIORITY_LOOKUP_TIME, order_by_focus),
+            timeout(PRIORITY_LOOKUP_TIME, document_order)
+        );
     }
     let mut ancestor_bounds = Vec::new();
     if let Some(reference) = within {
@@ -699,13 +768,18 @@ async fn inspect_inner(
             parent: None,
         });
     } else {
-        let (children, incomplete) = window.children(&window.path).await?;
+        let (children, incomplete) = window.children(&window.path, queue_limit).await?;
         if incomplete {
             partial = Some("unverifiable_subtree");
         }
         visited.insert(window.path.clone());
         for path in children {
-            pending.push_back(Pending {
+            let queue = if document_route.contains(&path) {
+                &mut preferred
+            } else {
+                &mut pending
+            };
+            queue.push_back(Pending {
                 path,
                 ancestors: Vec::new(),
                 parent: None,
@@ -713,10 +787,14 @@ async fn inspect_inner(
         }
     }
     let deadline = Instant::now() + SCAN_TIME;
-    'scan: while !pending.is_empty() || !deferred.is_empty() {
+    'scan: while !preferred.is_empty() || !pending.is_empty() || !deferred.is_empty() {
         let mut batch = Vec::with_capacity(SCAN_CONCURRENCY);
-        while batch.len() < SCAN_CONCURRENCY && visited.len() < MAX_NODES {
-            let Some(node) = pending.pop_front().or_else(|| deferred.pop_front()) else {
+        while batch.len() < SCAN_CONCURRENCY && visited.len() < node_limit {
+            let Some(node) = preferred
+                .pop_front()
+                .or_else(|| pending.pop_front())
+                .or_else(|| deferred.pop_front())
+            else {
                 break;
             };
             if visited.insert(node.path.clone()) {
@@ -726,7 +804,7 @@ async fn inspect_inner(
             }
         }
         if batch.is_empty() {
-            if visited.len() >= MAX_NODES {
+            if visited.len() >= node_limit {
                 partial = Some("traversal_limit");
             }
             break;
@@ -751,7 +829,7 @@ async fn inspect_inner(
                     }) {
                         return Ok(None);
                     }
-                    let (children, incomplete) = window.children(&parent.path).await?;
+                    let (children, incomplete) = window.children(&parent.path, queue_limit).await?;
                     visit.incomplete |= incomplete;
                     Ok::<_, &'static str>(Some((parent, children)))
                 }
@@ -791,6 +869,11 @@ async fn inspect_inner(
                 continue;
             };
             parent.parent = group.or(parent.parent);
+            let in_document = document_roots.contains(&parent.path)
+                || parent
+                    .ancestors
+                    .iter()
+                    .any(|a| document_roots.contains(&a.path));
             for (index, path) in children.into_iter().enumerate() {
                 if parent.ancestors.len() >= MAX_DEPTH {
                     partial = Some("traversal_limit");
@@ -804,12 +887,14 @@ async fn inspect_inner(
                         .ancestors
                         .iter()
                         .any(|a| focus_targets.contains(&a.path));
-                let queue = if index < 8 || focus_route.contains(&path) {
+                let queue = if document_route.contains(&path) || in_document && index < 8 {
+                    &mut preferred
+                } else if index < 8 || focus_route.contains(&path) {
                     &mut pending
                 } else {
                     &mut deferred
                 };
-                if queue.len() == MAX_NODES {
+                if queue.len() == queue_limit {
                     partial = Some("traversal_limit");
                     continue;
                 }
@@ -930,6 +1015,9 @@ async fn inspect_inner(
     let mut positions = HashMap::new();
     for (index, mut c) in candidates.into_iter().enumerate() {
         if included.contains(&index) {
+            if document_only {
+                c.fields["bounds"] = json!(c.bounds);
+            }
             c.parent = c.parent.and_then(|idx| positions.get(&idx).copied());
             positions.insert(index, nodes.len());
             nodes.push(c);
@@ -942,6 +1030,7 @@ async fn inspect_inner(
             managed_window: Some(window.scope.xid),
         }),
         nodes,
+        traversal: document_only.then_some((visited.len(), node_limit)),
         partial_reason: if unlocated_icons {
             Some("icon_geometry_unavailable")
         } else {

@@ -5,7 +5,7 @@ use tokio::time::{Instant, timeout_at};
 use x11rb_async::protocol::randr::ConnectionExt as _;
 
 use crate::{
-    desktop::focus_context::WindowMatch,
+    desktop::focus_context::{KeyboardFocusCheck, WindowMatch},
     input::KeyboardFocus,
     observation::desktop::{DesktopWindow, WindowState, WindowVisibility},
 };
@@ -112,12 +112,13 @@ impl Sharing {
     pub(crate) async fn match_keyboard_focus(
         &self,
         window: &WindowMatch,
-    ) -> Result<Option<KeyboardFocus>> {
+        report_mismatch: bool,
+    ) -> Result<KeyboardFocusCheck> {
         ensure!(self.control_enabled(), "X11 sharing is view-only");
         let native = &self.native;
         timeout(
             SNAPSHOT_TIMEOUT,
-            native.while_grabbed(native.match_keyboard_focus(window)),
+            native.while_grabbed(native.match_keyboard_focus(window, report_mismatch)),
         )
         .await
         .context("Timed out checking X11 workflow focus")?
@@ -150,31 +151,50 @@ impl Sharing {
 }
 
 impl Control {
-    async fn match_keyboard_focus(&self, window: &WindowMatch) -> Result<Option<KeyboardFocus>> {
+    async fn match_keyboard_focus(
+        &self,
+        window: &WindowMatch,
+        report_mismatch: bool,
+    ) -> Result<KeyboardFocusCheck> {
         self.check_screen().await?;
         let active = self.atom(b"_NET_ACTIVE_WINDOW").await?;
         let Some((xid, leaf)) = self.read_active_input_focus(active).await? else {
-            return Ok(None);
+            return Ok(KeyboardFocusCheck::Miss);
         };
         // Use the same ancestry and monitor checks as X11 keyboard dispatch.
         // The server grab keeps the scope and metadata tied to this focus.
         if self.focused_window(Some(xid)).await.ok() != Some(leaf) {
-            return Ok(None);
+            return Ok(KeyboardFocusCheck::Miss);
         }
         let attrs = self.window_attributes(xid).await?;
         if attrs.class != xproto::WindowClass::INPUT_OUTPUT
             || attrs.map_state != xproto::MapState::VIEWABLE
             || attrs.override_redirect
         {
-            return Ok(None);
+            return Ok(KeyboardFocusCheck::Miss);
         }
-        if let Some(app) = &window.app
-            && !self
-                .window_class(xid)
-                .await?
-                .is_some_and(|class| class.eq_ignore_ascii_case(app))
+        let app = if report_mismatch || window.app.is_some() {
+            self.window_class(xid).await?
+        } else {
+            None
+        };
+        let mismatch = |reason| {
+            if report_mismatch {
+                KeyboardFocusCheck::Mismatch {
+                    window_id: xid,
+                    app: app.clone(),
+                    reason,
+                }
+            } else {
+                KeyboardFocusCheck::Miss
+            }
+        };
+        if let Some(expected) = &window.app
+            && !app
+                .as_deref()
+                .is_some_and(|class| class.eq_ignore_ascii_case(expected))
         {
-            return Ok(None);
+            return Ok(mismatch("app_mismatch"));
         }
         if let Some(needle) = &window.title_contains {
             let (property, utf8) =
@@ -184,10 +204,10 @@ impl Control {
                 .await?
                 .is_some_and(|title| title.contains_case_insensitive(needle))
             {
-                return Ok(None);
+                return Ok(mismatch("title_mismatch"));
             }
         }
-        Ok(Some(KeyboardFocus {
+        Ok(KeyboardFocusCheck::Matched(KeyboardFocus {
             leaf,
             managed_window: Some(xid),
         }))
