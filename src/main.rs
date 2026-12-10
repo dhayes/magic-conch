@@ -296,7 +296,7 @@ impl DesktopServer {
     }
 
     #[tool(
-        description = "Use an identified shell reference directly from inspect_desktop. When supports_accessible_click is true, use this tool first for a known button, link, or field in the intended focused shared window. It rechecks the live target and clicks at the selected pace. Supply exactly one of control (exact name and optional role), image_result, or target_ref when supports_reference_click is true. A name read from a screenshot can be used directly. Choose at most one optional check. Use transition with a checkbox reference, expected_result for a newly visible control, or expected_focus_ref with a named or referenced app control when supports_expected_focus is true. Verified focus supplies keyboard_frame_id for one keyboard action. After sent, continue when the next tool checks its target, such as type_text using the clicked field's existing reference. After a definite miss, resolve the target from current evidence. On screenshot_fallback, use a still-valid screenshot showing the target or take one if needed. Observe possible side effects before retrying, including when a result check times out after dispatch. Requires locally approved control."
+        description = "Use an identified shell reference directly from inspect_desktop. When supports_accessible_click is true, use this tool first for a known button, link, or field in the intended focused shared window. It rechecks the live target and clicks at the selected pace. Supply a control (exact name and optional role) or, when supports_reference_click is true, a target_ref. A name read from a screenshot can be used directly. Choose at most one optional check. Use transition with a checkbox reference, expected_result for a newly visible control, or expected_focus_ref with a named or referenced app control when supports_expected_focus is true. Verified focus supplies keyboard_frame_id for one keyboard action. After sent, continue when the next tool checks its target, such as type_text using the clicked field's existing reference. After a definite miss, resolve the target from current evidence. On screenshot_fallback, use a still-valid screenshot showing the target or take one if needed. Observe possible side effects before retrying, including when a result check times out after dispatch. Requires locally approved control."
     )]
     async fn click_accessible(
         &self,
@@ -622,7 +622,7 @@ impl DesktopServer {
     }
 
     #[tool(
-        description = "Get a model-based visual overview, answer a visual question, or locate something by appearance. For UI structure or state, use inspect_window or inspect_desktop when available. Named control and image-result lookups here use accessibility when supported. Confirm model-estimated locations from the corresponding screen pixels before coordinate input."
+        description = "Get a model-based visual overview, answer a visual question, or locate something by appearance. For UI structure or state, use inspect_window or inspect_desktop when available. Named control lookups here use accessibility when supported. Confirm model-estimated locations from the corresponding screen pixels before coordinate input."
     )]
     async fn describe_screen(
         &self,
@@ -645,21 +645,15 @@ impl DesktopServer {
             question,
             locate,
             control,
-            image_result,
         } = options;
-        if [
-            question.is_some(),
-            locate.is_some(),
-            control.is_some(),
-            image_result.is_some(),
-        ]
-        .into_iter()
-        .filter(|supplied| *supplied)
-        .count()
+        if [question.is_some(), locate.is_some(), control.is_some()]
+            .into_iter()
+            .filter(|supplied| *supplied)
+            .count()
             > 1
         {
             return CallToolResult::error(vec![ContentBlock::text(
-                "Supply at most one of question, locate, control, or image_result.",
+                "Supply at most one of question, locate, or control.",
             )]);
         }
         if let Some(control) = control {
@@ -667,12 +661,6 @@ impl DesktopServer {
                 return CallToolResult::error(vec![ContentBlock::text(message)]);
             }
             return self.accessibility_control(control).await;
-        }
-        if let Some(query) = image_result {
-            if let Err(message) = query.validate() {
-                return CallToolResult::error(vec![ContentBlock::text(message)]);
-            }
-            return self.accessibility_image_result(query).await;
         }
         let visual = question
             .map(VisualRequest::Question)
@@ -752,30 +740,6 @@ impl DesktopServer {
         let _ = query;
         observation::accessibility_unavailable(
             "Control lookup is unavailable in this session. Use screenshot.",
-        )
-    }
-
-    async fn accessibility_image_result(
-        &self,
-        query: observation::ImageResultQuery,
-    ) -> CallToolResult {
-        #[cfg(all(target_os = "linux", feature = "desktop"))]
-        if matches!(self.mode, Mode::Desktop) {
-            let response = desktop_observation(desktop::Request::Status).await;
-            let Some(status) = response.structured_content else {
-                return response;
-            };
-            if status["capture_available"] == false {
-                return observation::accessibility_unavailable("Start sharing in the panel.");
-            }
-            if status["supports_accessibility_image_results"] == true {
-                return desktop_observation(desktop::Request::AccessibilityImageResult(query))
-                    .await;
-            }
-        }
-        let _ = query;
-        observation::accessibility_unavailable(
-            "Image result lookup is unavailable in this session. Use screenshot.",
         )
     }
 }

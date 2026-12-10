@@ -312,9 +312,7 @@ pub(in crate::desktop) async fn resolve_shell(
                             application: owner.clone(),
                             window,
                             node,
-                            thumbnail: None,
                         },
-                        preceding: Vec::new(),
                     },
                 })
             }

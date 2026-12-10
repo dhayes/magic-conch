@@ -75,7 +75,7 @@ async fn click(
         session_id: session_id.to_owned(),
         control: Some(query(name, role)),
         window_frame_id: None,
-        image_result: None,
+        _image_result: (),
         expected_focus_ref: None,
         expected_result: expected.map(|name| ExpectedResult {
             control: query(name, Some("button")),

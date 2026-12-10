@@ -11,5 +11,6 @@ First supervised developer preview candidate for Ubuntu 24.04 LTS on amd64 in an
 - Coordinate clicks with an explicit verification region check that region and a minimum area around the destination. Animation outside that area can continue.
 - Build a preview Debian package with a checksum manifest. The preview package contains the app. Local vision models require a separately installed Ollama runtime and an in-panel model download.
 - Document installation, client setup, security boundaries, troubleshooting and acceptance checks. Wayland and macOS remain separate development paths. Windows and hosted MCP are outside this preview.
+- For accessible clicks, inspect the window and select a control by reference or name and role. Clients that sent the former `image_result` argument should use those selectors or a screenshot-based coordinate click.
 
 [Quick start](README.md#quick-start) · [Acceptance checklist](docs/acceptance.md) · [Security and privacy](docs/security-privacy.md)
