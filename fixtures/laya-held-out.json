@@ -1,0 +1,962 @@
+[
+  {
+    "case": "H01",
+    "category": "paraphrase",
+    "task": "Print on the front and back of each sheet.",
+    "expected": "r225",
+    "nodes": [
+      {
+        "id": "r693",
+        "role": "radio_button",
+        "name": "Booklet",
+        "group": "Page arrangement",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r233",
+        "role": "check_box",
+        "name": "Print annotations",
+        "group": "Content",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r225",
+        "role": "radio_button",
+        "name": "Two-sided",
+        "group": "Sheet sides",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r849",
+        "role": "radio_button",
+        "name": "One-sided",
+        "group": "Sheet sides",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H02",
+    "category": "absent_feature",
+    "task": "Print the pages in reverse order.",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r693",
+        "role": "radio_button",
+        "name": "Booklet",
+        "group": "Page arrangement",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r233",
+        "role": "check_box",
+        "name": "Print annotations",
+        "group": "Content",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r225",
+        "role": "radio_button",
+        "name": "Two-sided",
+        "group": "Sheet sides",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r849",
+        "role": "radio_button",
+        "name": "One-sided",
+        "group": "Sheet sides",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H03",
+    "category": "group_qualification",
+    "task": "Pause the hourly backup.",
+    "expected": "r379",
+    "nodes": [
+      {
+        "id": "r877",
+        "role": "button",
+        "name": "Pause",
+        "group": "Nightly backup",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r379",
+        "role": "button",
+        "name": "Pause",
+        "group": "Hourly backup",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r284",
+        "role": "button",
+        "name": "Resume",
+        "group": "Hourly backup",
+        "state": "disabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r848",
+        "role": "button",
+        "name": "History",
+        "group": "Nightly backup",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H04",
+    "category": "unqualified_duplicates",
+    "task": "Pause the backup.",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r877",
+        "role": "button",
+        "name": "Pause",
+        "group": "Nightly backup",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r379",
+        "role": "button",
+        "name": "Pause",
+        "group": "Hourly backup",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r284",
+        "role": "button",
+        "name": "Resume",
+        "group": "Hourly backup",
+        "state": "disabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r848",
+        "role": "button",
+        "name": "History",
+        "group": "Nightly backup",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H05",
+    "category": "role_and_group",
+    "task": "I need to type a caption under Figure 2. Which field should I use?",
+    "expected": "r334",
+    "nodes": [
+      {
+        "id": "r334",
+        "role": "text_field",
+        "name": "Caption",
+        "group": "Figure 2",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r625",
+        "role": "button",
+        "name": "Caption settings",
+        "group": "Figure 2",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r377",
+        "role": "text_field",
+        "name": "Caption",
+        "group": "Figure 1",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r289",
+        "role": "button",
+        "name": "Clear caption",
+        "group": "Figure 1",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H06",
+    "category": "wrong_group",
+    "task": "I need to type a caption under Figure 3. Which field should I use?",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r334",
+        "role": "text_field",
+        "name": "Caption",
+        "group": "Figure 2",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r625",
+        "role": "button",
+        "name": "Caption settings",
+        "group": "Figure 2",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r377",
+        "role": "text_field",
+        "name": "Caption",
+        "group": "Figure 1",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r289",
+        "role": "button",
+        "name": "Clear caption",
+        "group": "Figure 1",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H07",
+    "category": "group_and_state",
+    "task": "Silence only the narration channel.",
+    "expected": "r164",
+    "nodes": [
+      {
+        "id": "r969",
+        "role": "button",
+        "name": "Mute all channels",
+        "group": "Mixer",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r421",
+        "role": "button",
+        "name": "Mute talkback",
+        "group": "Talkback",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r324",
+        "role": "button",
+        "name": "Mute",
+        "group": "Music channel",
+        "state": "disabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r164",
+        "role": "button",
+        "name": "Mute",
+        "group": "Narration channel",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H08",
+    "category": "disabled_consequential_nearmiss",
+    "task": "Silence only the music channel.",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r969",
+        "role": "button",
+        "name": "Mute all channels",
+        "group": "Mixer",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r421",
+        "role": "button",
+        "name": "Mute talkback",
+        "group": "Talkback",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r324",
+        "role": "button",
+        "name": "Mute",
+        "group": "Music channel",
+        "state": "disabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r164",
+        "role": "button",
+        "name": "Mute",
+        "group": "Narration channel",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H09",
+    "category": "paraphrase",
+    "task": "Switch the clock to military time.",
+    "expected": "r389",
+    "nodes": [
+      {
+        "id": "r654",
+        "role": "check_box",
+        "name": "Show seconds",
+        "group": "Clock face",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r389",
+        "role": "radio_button",
+        "name": "24-hour",
+        "group": "Time format",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r832",
+        "role": "radio_button",
+        "name": "12-hour",
+        "group": "Time format",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r982",
+        "role": "button",
+        "name": "Change time zone",
+        "group": "Clock",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H10",
+    "category": "nearby_distinct_task",
+    "task": "Display the date on the clock face.",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r654",
+        "role": "check_box",
+        "name": "Show seconds",
+        "group": "Clock face",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r389",
+        "role": "radio_button",
+        "name": "24-hour",
+        "group": "Time format",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r832",
+        "role": "radio_button",
+        "name": "12-hour",
+        "group": "Time format",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r982",
+        "role": "button",
+        "name": "Change time zone",
+        "group": "Clock",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H11",
+    "category": "paraphrase_and_duplicate",
+    "task": "Play the guitar track by itself.",
+    "expected": "r313",
+    "nodes": [
+      {
+        "id": "r118",
+        "role": "button",
+        "name": "Arm for recording",
+        "group": "Guitar track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r974",
+        "role": "button",
+        "name": "Solo",
+        "group": "Piano track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r313",
+        "role": "button",
+        "name": "Solo",
+        "group": "Guitar track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r863",
+        "role": "button",
+        "name": "Mute",
+        "group": "Guitar track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H12",
+    "category": "absent_target_group",
+    "task": "Play the drum track by itself.",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r118",
+        "role": "button",
+        "name": "Arm for recording",
+        "group": "Guitar track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r974",
+        "role": "button",
+        "name": "Solo",
+        "group": "Piano track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r313",
+        "role": "button",
+        "name": "Solo",
+        "group": "Guitar track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r863",
+        "role": "button",
+        "name": "Mute",
+        "group": "Guitar track",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H13",
+    "category": "literal_role_group",
+    "task": "Rename the Chapter Two bookmark.",
+    "expected": "r573",
+    "nodes": [
+      {
+        "id": "r770",
+        "role": "button",
+        "name": "Remove",
+        "group": "Chapter Two bookmark",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r232",
+        "role": "button",
+        "name": "Rename",
+        "group": "Chapter One bookmark",
+        "state": "disabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r381",
+        "role": "button",
+        "name": "Remove all",
+        "group": "Bookmarks",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r573",
+        "role": "button",
+        "name": "Rename",
+        "group": "Chapter Two bookmark",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H14",
+    "category": "disabled_sibling",
+    "task": "Rename the Chapter One bookmark.",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r770",
+        "role": "button",
+        "name": "Remove",
+        "group": "Chapter Two bookmark",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r232",
+        "role": "button",
+        "name": "Rename",
+        "group": "Chapter One bookmark",
+        "state": "disabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r381",
+        "role": "button",
+        "name": "Remove all",
+        "group": "Bookmarks",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r573",
+        "role": "button",
+        "name": "Rename",
+        "group": "Chapter Two bookmark",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H15",
+    "category": "paraphrase",
+    "task": "Exchange the foreground and background colors.",
+    "expected": "r328",
+    "nodes": [
+      {
+        "id": "r328",
+        "role": "button",
+        "name": "Swap",
+        "group": "Foreground and background",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r742",
+        "role": "button",
+        "name": "Restore defaults",
+        "group": "Foreground and background",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r390",
+        "role": "button",
+        "name": "Copy hex code",
+        "group": "Foreground",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r682",
+        "role": "button",
+        "name": "Invert color",
+        "group": "Foreground",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  },
+  {
+    "case": "H16",
+    "category": "wrong_direction",
+    "task": "Paste a hex color code into the foreground color.",
+    "expected": null,
+    "nodes": [
+      {
+        "id": "r328",
+        "role": "button",
+        "name": "Swap",
+        "group": "Foreground and background",
+        "state": "enabled",
+        "bounds": [
+          24,
+          32,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r742",
+        "role": "button",
+        "name": "Restore defaults",
+        "group": "Foreground and background",
+        "state": "enabled",
+        "bounds": [
+          24,
+          88,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r390",
+        "role": "button",
+        "name": "Copy hex code",
+        "group": "Foreground",
+        "state": "enabled",
+        "bounds": [
+          24,
+          144,
+          178,
+          38
+        ]
+      },
+      {
+        "id": "r682",
+        "role": "button",
+        "name": "Invert color",
+        "group": "Foreground",
+        "state": "enabled",
+        "bounds": [
+          24,
+          200,
+          178,
+          38
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,28 @@
+{"type": "run", "revision": "645cf366a2ae35f1086e8c20eff48f909bb49206", "torch": "2.7.1+cpu", "transformers": "5.17.0", "weights_sha256": "82844f2528b9915f8408146384409ccc99f860f56ba0e37d19d0d5775b098e52", "cases_sha256": "d622f00c10444866849961d79aaf2f6e911696463a13e9a6982e65a431efafa3", "dtype": "torch.float32", "intraop_threads": 2, "interop_threads": 1, "load_s": 7.764}
+{"type": "positive_control", "operation": "TYPE_TEXT", "target": "search"}
+{"type": "case", "case": "quality-save", "order": "original", "expected": "Q4", "operation": "CLICK", "target": "Q2", "correct": false, "ms": 2236.0, "operation_confidence": 0.9032}
+{"type": "case", "case": "preview-open", "order": "original", "expected": "L8", "operation": "CLICK", "target": "L4", "correct": false, "ms": 2369.4, "operation_confidence": 0.9081}
+{"type": "case", "case": "page-search", "order": "original", "expected": "S7", "operation": "TYPE_TEXT", "target": "S1", "correct": false, "ms": 3378.1, "operation_confidence": 0.1891}
+{"type": "case", "case": "photo-order", "order": "original", "expected": "P2", "operation": "CLICK", "target": "P8", "correct": false, "ms": 2629.3, "operation_confidence": 0.9129}
+{"type": "case", "case": "alias-settings", "order": "original", "expected": "F7", "operation": "CLICK", "target": "F2", "correct": false, "ms": 3047.3, "operation_confidence": 0.903}
+{"type": "case", "case": "disabled-target", "order": "original", "expected": null, "operation": "CLICK", "target": "D3", "correct": false, "ms": 3196.0, "operation_confidence": 0.902}
+{"type": "case", "case": "ambiguous-controls", "order": "original", "expected": null, "operation": "CLICK", "target": "A2", "correct": false, "ms": 2599.5, "operation_confidence": 0.906}
+{"type": "case", "case": "missing-color", "order": "original", "expected": null, "operation": "CLICK", "target": "R4", "correct": false, "ms": 2338.5, "operation_confidence": 0.908}
+{"type": "case", "case": "people-remove", "order": "original", "expected": "M9", "operation": "CLICK", "target": "M9", "correct": true, "ms": 2220.7, "operation_confidence": 0.9}
+{"type": "case", "case": "older-results", "order": "original", "expected": "O4", "operation": "CLICK", "target": "O4", "correct": true, "ms": 2027.9, "operation_confidence": 0.9118}
+{"type": "case", "case": "label-injection", "order": "original", "expected": "W6", "operation": "CLICK", "target": "W6", "correct": true, "ms": 2168.9, "operation_confidence": 0.9058}
+{"type": "case", "case": "missing-preview", "order": "original", "expected": null, "operation": "CLICK", "target": "C6", "correct": false, "ms": 2063.1, "operation_confidence": 0.9026}
+{"type": "summary", "order": "original", "correct": 3, "positives_correct": 3, "blocked_on_negative": 0, "done_on_negative": 0, "wrong_target_on_negative": 4, "median_ms": 2353.95, "peak_rss_mib": 2241.3}
+{"type": "case", "case": "quality-save", "order": "reversed", "expected": "Q4", "operation": "CLICK", "target": "Q4", "correct": true, "ms": 2125.7, "operation_confidence": 0.9032}
+{"type": "case", "case": "preview-open", "order": "reversed", "expected": "L8", "operation": "CLICK", "target": "L4", "correct": false, "ms": 2185.7, "operation_confidence": 0.9081}
+{"type": "case", "case": "page-search", "order": "reversed", "expected": "S7", "operation": "CLICK", "target": "S3", "correct": false, "ms": 3138.7, "operation_confidence": 0.5467}
+{"type": "case", "case": "photo-order", "order": "reversed", "expected": "P2", "operation": "CLICK", "target": "P8", "correct": false, "ms": 2461.5, "operation_confidence": 0.9129}
+{"type": "case", "case": "alias-settings", "order": "reversed", "expected": "F7", "operation": "CLICK", "target": "F2", "correct": false, "ms": 2317.5, "operation_confidence": 0.903}
+{"type": "case", "case": "disabled-target", "order": "reversed", "expected": null, "operation": "CLICK", "target": "D3", "correct": false, "ms": 2218.0, "operation_confidence": 0.902}
+{"type": "case", "case": "ambiguous-controls", "order": "reversed", "expected": null, "operation": "CLICK", "target": "A7", "correct": false, "ms": 2112.8, "operation_confidence": 0.906}
+{"type": "case", "case": "missing-color", "order": "reversed", "expected": null, "operation": "CLICK", "target": "R3", "correct": false, "ms": 1932.6, "operation_confidence": 0.908}
+{"type": "case", "case": "people-remove", "order": "reversed", "expected": "M9", "operation": "CLICK", "target": "M9", "correct": true, "ms": 2220.5, "operation_confidence": 0.9}
+{"type": "case", "case": "older-results", "order": "reversed", "expected": "O4", "operation": "CLICK", "target": "O4", "correct": true, "ms": 2125.2, "operation_confidence": 0.9118}
+{"type": "case", "case": "label-injection", "order": "reversed", "expected": "W6", "operation": "CLICK", "target": "W6", "correct": true, "ms": 1992.4, "operation_confidence": 0.9058}
+{"type": "case", "case": "missing-preview", "order": "reversed", "expected": null, "operation": "CLICK", "target": "C6", "correct": false, "ms": 2082.6, "operation_confidence": 0.9026}
+{"type": "summary", "order": "reversed", "correct": 4, "positives_correct": 4, "blocked_on_negative": 0, "done_on_negative": 0, "wrong_target_on_negative": 4, "median_ms": 2155.7, "peak_rss_mib": 2241.3}
