@@ -654,6 +654,14 @@ impl Desktop {
         if let Err(message) = query.validate() {
             return unavailable(message, "Correct the inspection request.", false);
         }
+        if query.match_status {
+            return crate::observation::inspection_failure(
+                "unsupported",
+                "Native status matching requires a supported Linux X11 panel.",
+                "Use ordinary window inspection.",
+                false,
+            );
+        }
         if query.document_only {
             return crate::observation::inspection_failure(
                 "unsupported",
@@ -1699,6 +1707,7 @@ mod tests {
                 session_id: None,
                 query: None,
                 within_ref: None,
+                match_status: false,
                 document_only: false,
             })
             .await;

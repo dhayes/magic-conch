@@ -43,7 +43,7 @@ pub(crate) struct Workflow {
     wait_for_timeout_ms: Option<u64>,
     /// Observation to return after the known steps. Use context with an empty list to start a task.
     observe: Option<Observation>,
-    /// Label or role substring. Required with observe: actionable. Optional with window, document or context.
+    /// Required with observe: actionable (label or role substring) and status_match (exact native status message). Optional with window, document or context.
     observe_query: Option<String>,
     /// Explicit operations in order. An empty list only observes.
     #[schemars(length(max = MAX_STEPS))]
@@ -61,6 +61,8 @@ enum Observation {
     Document,
     /// Windows and desktop panel controls.
     Desktop,
+    /// Look for one exact, case-insensitive message in the focused window's native status bar. Requires observe_query and supports_status_match. Returns no image or input reference.
+    StatusMatch,
     /// A screenshot for new coordinates, visible text or appearance.
     Screenshot,
     /// One screenshot after allowing a short interval for the UI to redraw.
@@ -313,8 +315,14 @@ impl Workflow {
         for selector in [&self.window, &self.wait_for].into_iter().flatten() {
             selector.validate()?;
         }
-        if matches!(self.observe, Some(Observation::Actionable)) && self.observe_query.is_none() {
-            return Err("Supply observe_query for an actionable observation.".into());
+        if matches!(
+            self.observe,
+            Some(Observation::Actionable | Observation::StatusMatch)
+        ) && self.observe_query.is_none()
+        {
+            return Err(
+                "Supply observe_query for an actionable or status_match observation.".into(),
+            );
         }
         if self.observe_query.is_some() {
             if !matches!(
@@ -324,10 +332,11 @@ impl Workflow {
                         | Observation::Document
                         | Observation::Context
                         | Observation::Actionable
+                        | Observation::StatusMatch
                 )
             ) {
                 return Err(
-                    "observe_query requires a window, document, context or actionable observation."
+                    "observe_query requires a window, document, context, actionable or status_match observation."
                         .into(),
                 );
             }
@@ -335,6 +344,7 @@ impl Workflow {
                 session_id: None,
                 query: self.observe_query.clone(),
                 within_ref: None,
+                match_status: matches!(self.observe, Some(Observation::StatusMatch)),
                 document_only: matches!(self.observe, Some(Observation::Document)),
             }
             .validate()?;
@@ -519,6 +529,15 @@ impl WorkflowClient {
                 unsupported("session_changed", "Check the current sharing session.")
             };
         }
+        if matches!(workflow.observe, Some(Observation::StatusMatch))
+            && status["supports_status_match"] != true
+        {
+            return input_rejection(
+                "unsupported",
+                "This panel does not support native status matching.",
+                "Use a supported observation or omit observe before sending the steps.",
+            );
+        }
         let key = key.map(str::to_owned);
         let mut receipt = json!({"status":"in_progress","session_id":session_id,"steps":[]});
         if let Some(key) = &key {
@@ -608,12 +627,20 @@ impl WorkflowClient {
             let fields = result
                 .structured_content
                 .unwrap_or_else(|| json!({"status":"outcome_unknown","observe_before_retry":true}));
-            if matches!(
-                fields["control_state"].as_str(),
-                Some("user_active" | "stopped")
-            ) {
-                control_interruption = fields["next_action"].as_str().map(str::to_owned);
+            control_interruption = match fields["control_state"].as_str() {
+                Some("user_active") => {
+                    Some("Call wait_for_control and get fresh evidence after handoff.")
+                }
+                Some("stopped") => Some("Wait for a new locally approved sharing session."),
+                _ => None,
             }
+            .map(|fallback| {
+                fields["next_action"]
+                    .as_str()
+                    .filter(|action| !action.trim().is_empty())
+                    .unwrap_or(fallback)
+                    .to_owned()
+            });
             previous_focus = focus_token(&fields);
             append(&mut receipt, index, name, &fields);
             receipt.as_object_mut().unwrap().remove("pending_step");
@@ -931,6 +958,7 @@ async fn observe_at_end(
             | Observation::Document
             | Observation::Context
             | Observation::Actionable
+            | Observation::StatusMatch
     ) {
         data["window"] = read(
             Request::InspectWindow {
@@ -939,6 +967,7 @@ async fn observe_at_end(
                     session_id: None,
                     query,
                     within_ref: None,
+                    match_status: matches!(view, Observation::StatusMatch),
                     document_only: matches!(view, Observation::Document),
                 },
                 exact: None,
@@ -948,6 +977,16 @@ async fn observe_at_end(
         .await
         .and_then(|result| result.structured_content)
         .unwrap_or_else(|| json!({"status":"unavailable"}));
+    }
+    if matches!(view, Observation::StatusMatch) {
+        let window = &mut data["window"];
+        let success = window["status"] == "ok";
+        if (success || window.get("session_id").is_some()) && window["session_id"] != session_id {
+            *window = json!({"status":"session_changed"});
+        } else if success && !window["status_matches"].is_array() {
+            *window = json!({"status":"unavailable", "reason":"The panel did not return a status match result."});
+        }
+        return (Some(data), Vec::new());
     }
     if matches!(view, Observation::Context) {
         let status = read(Request::Status, cancel)
@@ -963,6 +1002,7 @@ async fn observe_at_end(
             "supports_workflow_v1":status["supports_workflow_v1"],
             "supports_window_inspection":status["supports_window_inspection"],
             "supports_document_inspection":status["supports_document_inspection"],
+            "supports_status_match":status["supports_status_match"],
             "supports_reference_click":status["supports_reference_click"],
             "supports_targeted_typing":status["supports_targeted_typing"],
         });
@@ -1025,6 +1065,9 @@ fn context_guidance(window: &Value) -> &'static str {
         "Use the desktop inventory for windows and panel items. For a target inside the focused app without accessible evidence, use pixels if they can resolve it. Inspect again when focus or provider readiness changes."
     }
 }
+
+#[cfg(test)]
+mod status_match_tests;
 
 #[cfg(test)]
 mod recovery_sequence_tests;

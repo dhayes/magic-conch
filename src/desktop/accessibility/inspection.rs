@@ -56,6 +56,7 @@ struct Ancestor {
 
 pub(in crate::desktop) struct Inspection {
     pub(in crate::desktop) focus: Option<crate::input::KeyboardFocus>,
+    pub(in crate::desktop) status_match: Option<String>,
     pub(in crate::desktop) nodes: Vec<InspectedNode>,
     pub(in crate::desktop) partial_reason: Option<&'static str>,
 }
@@ -407,11 +408,32 @@ struct Candidate {
     bounds: Region,
 }
 
+struct StatusWitness {
+    path: OwnedObjectPath,
+    ancestors: Vec<Ancestor>,
+    role: u32,
+    bounds: Region,
+}
+
 #[derive(Default)]
 struct Visit {
+    status_match: Option<StatusWitness>,
     candidate: Option<Candidate>,
     incomplete: bool,
     unlocated_icons: bool,
+}
+
+const STATUS_BAR: u32 = 54;
+const LABEL: u32 = 29;
+const STATIC_TEXT: u32 = 116;
+
+fn status_branch(role: u32, states: StateSet) -> bool {
+    !private_branch(role, states) && !document_role(role) && !states.has(EDITABLE) && role != 79
+}
+
+fn status_label(role: u32, ancestors: &[Ancestor]) -> bool {
+    role == STATUS_BAR
+        || matches!(role, LABEL | STATIC_TEXT) && ancestors.iter().any(|a| a.role == STATUS_BAR)
 }
 
 fn matches_query(query: Option<&str>, name: &str, role: &str) -> bool {
@@ -446,11 +468,40 @@ impl Window {
         Ok((result, partial))
     }
 
+    // Before reading Name, reconfirm the full provider path and screen hit. This
+    // mode never requests Text, Value, Description or ordinary control names.
+    async fn status_name(
+        &self,
+        path: &OwnedObjectPath,
+        ancestors: &[Ancestor],
+        role: u32,
+        query: &str,
+    ) -> LookupResult<Option<(String, Region)>> {
+        let mut parent = &self.path;
+        for ancestor in ancestors {
+            self.check_parent(&ancestor.path, parent).await?;
+            let (current, states) = self.tree.role_and_state(ancestor.path.as_str()).await?;
+            if current != ancestor.role || !status_branch(current, states) {
+                return Err(STALE_REF);
+            }
+            parent = &ancestor.path;
+        }
+        self.check_parent(path, parent).await?;
+        let (current, states) = self.tree.role_and_state(path.as_str()).await?;
+        if current != role || !status_branch(current, states) {
+            return Err(STALE_REF);
+        }
+        let bounds = self.verify_bounds(path, ancestors).await?;
+        let name = self.label(path).await?;
+        Ok((name.to_lowercase() == query).then_some((name, bounds)))
+    }
+
     async fn visit(
         &self,
         pending: Pending,
         query: Option<&str>,
         document_only: bool,
+        match_status: bool,
         visit: &mut Visit,
     ) -> LookupResult<Option<Pending>> {
         let Pending {
@@ -483,6 +534,33 @@ impl Window {
                 }
             }
             return Err(error);
+        }
+        if match_status {
+            if !status_branch(role, states) {
+                return Ok(None);
+            }
+            if status_label(role, &ancestors)
+                && let Some(query) = query
+                && let Some((_, bounds)) = self.status_name(&path, &ancestors, role, query).await?
+            {
+                visit.status_match = Some(StatusWitness {
+                    path,
+                    ancestors,
+                    role,
+                    bounds,
+                });
+                return Ok(None);
+            }
+            ancestors.push(Ancestor {
+                path: path.clone(),
+                role,
+                group_name: None,
+            });
+            return Ok(Some(Pending {
+                path,
+                ancestors,
+                parent,
+            }));
         }
         if private_branch(role, states)
             && self
@@ -567,11 +645,12 @@ pub(in crate::desktop) async fn inspect(
     query: Option<&str>,
     within: Option<&ElementRef>,
     document_only: bool,
+    match_status: bool,
 ) -> Result<Inspection, String> {
     let _trace = crate::desktop::diagnostics::Span::begin("provider traversal");
     timeout(
         INSPECT_TIME,
-        inspect_inner(sharing, query, within, document_only),
+        inspect_inner(sharing, query, within, document_only, match_status),
     )
     .await
     .map_err(|_| "The accessibility provider timed out.")?
@@ -583,6 +662,7 @@ async fn inspect_inner(
     query: Option<&str>,
     within: Option<&ElementRef>,
     document_only: bool,
+    match_status: bool,
 ) -> LookupResult<Inspection> {
     let window = Window::open(sharing, within, None).await?;
     let query = query.map(|text| text.trim().to_lowercase());
@@ -592,9 +672,10 @@ async fn inspect_inner(
     let mut candidates = Vec::new();
     let mut partial = None;
     let mut unlocated_icons = false;
+    let mut witness = None;
     let mut focus_route = HashSet::new();
     let mut focus_targets = HashSet::new();
-    if within.is_none() {
+    if within.is_none() && !match_status {
         // A wide sidebar can consume the bounded breadth-first scan before
         // reaching the active pane. Use Collection only to order exploration.
         // Every returned node still follows the ordinary verification path.
@@ -665,7 +746,9 @@ async fn inspect_inner(
             async move {
                 let mut visit = Visit::default();
                 let expansion = async {
-                    let Some(parent) = window.visit(node, query, document_only, &mut visit).await?
+                    let Some(parent) = window
+                        .visit(node, query, document_only, match_status, &mut visit)
+                        .await?
                     else {
                         return Ok(None);
                     };
@@ -696,6 +779,10 @@ async fn inspect_inner(
         // Preserve queue order independently of when the provider replied.
         completed.sort_unstable_by_key(|(index, _, _)| *index);
         for (_, visit, expansion) in completed {
+            if let Some(found) = visit.status_match {
+                witness = Some(found);
+                break 'scan;
+            }
             unlocated_icons |= visit.unlocated_icons;
             let group = visit
                 .candidate
@@ -747,6 +834,26 @@ async fn inspect_inner(
         if timed_out {
             partial = Some("time_limit");
             break 'scan;
+        }
+    }
+
+    let mut status_match = None;
+    if let Some(witness) = witness {
+        let current = window
+            .status_name(
+                &witness.path,
+                &witness.ancestors,
+                witness.role,
+                query.as_deref().unwrap_or_default(),
+            )
+            .await;
+        match current {
+            Ok(Some((name, bounds))) if bounds == witness.bounds => {
+                status_match = Some(name);
+                ancestor_bounds.push(bounds);
+            }
+            Ok(_) => partial = Some("status_changed"),
+            Err(_) => partial = Some("status_unverifiable"),
         }
     }
 
@@ -835,6 +942,7 @@ async fn inspect_inner(
         }
     }
     Ok(Inspection {
+        status_match,
         focus: Some(crate::input::KeyboardFocus {
             leaf: window.scope.focus,
             managed_window: Some(window.scope.xid),
@@ -981,4 +1089,33 @@ pub(in crate::desktop) async fn ambiguity_candidates(
     .await
     .ok()?
     .ok()
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+    #[test]
+    fn status_evidence_excludes_documents_private_fields_and_unrelated_labels() {
+        let visible = StateSet((1 << SHOWING) | (1 << VISIBLE));
+        let bar = Ancestor {
+            path: OwnedObjectPath::try_from("/bar").unwrap(),
+            role: STATUS_BAR,
+            group_name: None,
+        };
+        assert!(status_branch(STATUS_BAR, visible));
+        assert!(status_label(STATUS_BAR, &[]));
+        for role in [LABEL, STATIC_TEXT] {
+            assert!(status_label(role, std::slice::from_ref(&bar)));
+            assert!(!status_label(role, &[]));
+        }
+        for role in [PASSWORD_TEXT, 79, DOCUMENT_WEB, 82, 92, 93, 94, 96] {
+            assert!(!status_branch(role, visible));
+        }
+        assert!(!status_branch(
+            STATUS_BAR,
+            StateSet(visible.0 | 1 << EDITABLE)
+        ));
+        assert!(!status_branch(STATUS_BAR, StateSet(0)));
+        assert!(!status_label(43, std::slice::from_ref(&bar)));
+    }
 }
