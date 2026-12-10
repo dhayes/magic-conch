@@ -1,0 +1,33 @@
+{"type": "run", "margins": [-2, 0, 2], "revision": "2612ab37152ae0a677521bae4e1e3d4fb4cf7c30"}
+{"case": "fedora-kcalc-seven", "expected": 22, "hits": {"-2": ["22"], "0": ["22"], "2": ["22"]}}
+{"case": "windows-writer-file-menu", "expected": 26, "hits": {"-2": ["26"], "0": ["26"], "2": ["26"]}}
+{"case": "macos-cyberduck-open", "expected": 83, "hits": {"-2": [], "0": [], "2": []}}
+{"case": "macos-cyberduck-disabled-disconnect", "expected": null, "hits": {"-2": [], "0": [], "2": []}}
+{"case": "macos-dia-file-menu", "expected": 51, "hits": {"-2": [], "0": [], "2": []}}
+{"case": "macos-hello-click", "expected": 27, "hits": {"-2": ["27"], "0": ["27"], "2": ["27"]}}
+{"case": "macos-vivaldi-search", "expected": 10, "hits": {"-2": ["10", "20"], "0": ["10", "20"], "2": ["10", "20"]}}
+{"case": "macos-vivaldi-absent-submit", "expected": null, "hits": {"-2": [], "0": [], "2": []}}
+{"case": "krita-animation-workspace", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "krita-pixel-brush", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "krita-pop-up-palette", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "krita-profile-picker", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "krita-layer-menu", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "krita-resource-manager", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "krita-brush-editor", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "krita-shape-docker", "expected": 1, "hits": {"-2": [], "0": [], "2": []}}
+{"case": "inkscape-align-distribute", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "inkscape-fill-stroke", "expected": 1, "hits": {"-2": [], "0": [], "2": []}}
+{"case": "inkscape-document-properties", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": []}}
+{"case": "vlc-windows-11-windows", "expected": 1, "hits": {"-2": ["1"], "0": [], "2": []}}
+{"case": "gimp-debian-xfce", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "obs-studio-controls", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "obs-studio-audio-settings", "expected": 1, "hits": {"-2": ["1"], "0": [], "2": ["1"]}}
+{"case": "obs-studio-french-main-window", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "gimp-levels-dialog", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": []}}
+{"case": "gimp-curves-dialog", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "gimp-crop-options", "expected": 1, "hits": {"-2": [], "0": [], "2": []}}
+{"case": "gimp-scale-dialog", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "gimp-export-dialog", "expected": 1, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"case": "obs-studio-audio-settings-disabled-apply", "expected": null, "hits": {"-2": ["1"], "0": ["1"], "2": []}}
+{"case": "gimp-crop-options-disabled-auto-shrink", "expected": null, "hits": {"-2": ["1"], "0": ["1"], "2": ["1"]}}
+{"type": "summary", "counts": {"-2": {"target": {"correct": 21, "not_found": 5, "ambiguous": 1}, "refuse": {"not_found": 2, "candidate_on_refusal": 2}}, "0": {"target": {"correct": 19, "not_found": 7, "ambiguous": 1}, "refuse": {"not_found": 2, "candidate_on_refusal": 2}}, "2": {"target": {"correct": 18, "not_found": 8, "ambiguous": 1}, "refuse": {"not_found": 3, "candidate_on_refusal": 1}}}}

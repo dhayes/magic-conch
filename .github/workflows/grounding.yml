@@ -8,6 +8,8 @@ on:
       - fixtures/test-editor.png
       - scripts/benchmark-grounding.py
       - scripts/test_benchmark_grounding.py
+      - 'scripts/*ocr*.py'
+      - docs/ppocr-tiny-manifest.json
   push:
     branches: [main]
     paths:
@@ -16,6 +18,8 @@ on:
       - fixtures/test-editor.png
       - scripts/benchmark-grounding.py
       - scripts/test_benchmark_grounding.py
+      - 'scripts/*ocr*.py'
+      - docs/ppocr-tiny-manifest.json
 
 permissions:
   contents: read
@@ -30,6 +34,8 @@ jobs:
       - name: Install fixture test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core python3-pil
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core python3-pil python3-scipy tesseract-ocr tesseract-ocr-eng
       - name: Test fixture selection and scoring
         run: /usr/bin/python3 scripts/test_benchmark_grounding.py
+      - name: Test offline OCR geometry, visible pixels and exact matching
+        run: /usr/bin/python3 -m unittest discover -s scripts -p 'test*ocr*.py'
