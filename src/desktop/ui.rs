@@ -259,6 +259,17 @@ fn panel(
     stop.set_sensitive(false);
     stop.set_visible(false);
     let picker = Picker::new(display, &sharing);
+    {
+        let picker = picker.clone();
+        let controller = controller.clone();
+        sharing.connect_map(move |_| {
+            let state = controller.state.lock().unwrap();
+            let disconnected = matches!(state.phase, Phase::Disconnected);
+            let awaiting_portal = !x11 && matches!(state.phase, Phase::Starting);
+            drop(state);
+            picker.refresh(disconnected, awaiting_portal);
+        });
+    }
     sharing.append(&label(if x11 {
         "Connected local MCP clients can see the selected display and read supported controls. Allowing control lets them click and type on that display."
     } else {
@@ -528,7 +539,7 @@ fn panel(
             *status = current_tray_status;
             true
         });
-        let selected = picker.refresh(disconnected, starting && !x11);
+        let selected = sharing.is_mapped() && picker.refresh(disconnected, starting && !x11);
         if disconnected {
             let finished = session_task.borrow_mut().take_if(|task| task.is_finished());
             if finished.is_some() {
@@ -666,6 +677,26 @@ impl DesktopAccessibilityControls {
     }
 }
 
+// A mapped stack page is visible in the launcher or tray popup. Refresh
+// immediately on return, and remove its polling source for the entire hidden period.
+fn poll_while_mapped(page: &gtk::Box, interval: Duration, refresh: impl Fn() + Clone + 'static) {
+    let timer = Rc::new(RefCell::new(None::<glib::SourceId>));
+    let mapped_timer = timer.clone();
+    page.connect_map(move |_| {
+        refresh();
+        let refresh = refresh.clone();
+        mapped_timer.replace(Some(glib::timeout_add_local(interval, move || {
+            refresh();
+            glib::ControlFlow::Continue
+        })));
+    });
+    page.connect_unmap(move |_| {
+        if let Some(source) = timer.take() {
+            source.remove();
+        }
+    });
+}
+
 fn host_accessibility_refresh(
     runtime: &Handle,
     enabled: Rc<Cell<HostAccessibility>>,
@@ -713,21 +744,16 @@ fn desktop_accessibility_controls(
     sharing.append(&button);
     sharing.append(&result);
 
-    refresh_host();
-    {
-        let window = window.downgrade();
-        let enabling = enabling.clone();
+    let refresh_if_idle = {
         let refresh_host = refresh_host.clone();
-        glib::timeout_add_local(Duration::from_secs(2), move || {
-            let Some(window) = window.upgrade() else {
-                return glib::ControlFlow::Break;
-            };
-            if window.is_mapped() && !enabling.get() {
+        let enabling = enabling.clone();
+        move || {
+            if !enabling.get() {
                 refresh_host();
             }
-            glib::ControlFlow::Continue
-        });
-    }
+        }
+    };
+    poll_while_mapped(sharing, Duration::from_secs(2), refresh_if_idle.clone());
     let check_focused_app = {
         let controller = controller.clone();
         let runtime = runtime.clone();
@@ -762,12 +788,11 @@ fn desktop_accessibility_controls(
     };
     window.connect_is_active_notify({
         let check_focused_app = check_focused_app.clone();
-        let refresh_host = refresh_host.clone();
-        let enabling = enabling.clone();
+        let sharing = sharing.downgrade();
         move |window| {
             if window.is_active() {
-                if !enabling.get() {
-                    refresh_host();
+                if sharing.upgrade().is_some_and(|page| page.is_mapped()) {
+                    refresh_if_idle();
                 }
             } else {
                 check_focused_app();
@@ -997,6 +1022,44 @@ mod tests {
         assert!(invalidates_coordinates("scale"));
         assert!(invalidates_coordinates("geometry"));
         assert!(!invalidates_coordinates("refresh-rate"));
+    }
+
+    #[test]
+    #[ignore = "requires a virtual display for GTK"]
+    fn accessibility_poll_sleeps_off_page_and_refreshes_when_shown() {
+        gtk::init().unwrap();
+        let window = gtk::Window::new();
+        let pages = gtk::Stack::new();
+        let sharing = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let about = gtk::Label::new(Some("About"));
+        pages.add_child(&sharing);
+        pages.add_child(&about);
+        pages.set_visible_child(&about);
+        window.set_child(Some(&pages));
+        let calls = Rc::new(Cell::new(0));
+        let count = calls.clone();
+        let interval = Duration::from_millis(10);
+        poll_while_mapped(&sharing, interval, move || count.set(count.get() + 1));
+        window.present();
+
+        let wait_for_ticks = || {
+            glib::MainContext::default().block_on(glib::timeout_future(interval * 5));
+        };
+        wait_for_ticks();
+        assert_eq!(calls.get(), 0);
+        pages.set_visible_child(&sharing);
+        assert_eq!(calls.get(), 1);
+        wait_for_ticks();
+        assert!(calls.get() > 1);
+        pages.set_visible_child(&about);
+        let hidden_count = calls.get();
+        wait_for_ticks();
+        assert_eq!(calls.get(), hidden_count);
+        pages.set_visible_child(&sharing);
+        assert_eq!(calls.get(), hidden_count + 1);
+        window.close();
+        wait_for_ticks();
+        assert_eq!(calls.get(), hidden_count + 1);
     }
 
     #[test]

@@ -1,3 +1,5 @@
+use std::{collections::HashMap, sync::Mutex};
+
 use anyhow::{Context as _, Result, ensure};
 use futures_util::{StreamExt as _, TryStreamExt as _, stream};
 use tokio::{time::timeout, try_join};
@@ -17,6 +19,28 @@ mod cinnamon;
 #[path = "overview.rs"]
 mod overview;
 pub(crate) use overview::DockSurface;
+
+#[derive(Default)]
+pub(super) struct KnownAtoms(Mutex<HashMap<&'static [u8], xproto::Atom>>);
+
+impl KnownAtoms {
+    async fn get(
+        &self,
+        name: &'static [u8],
+        lookup: impl Future<Output = Result<xproto::Atom>>,
+    ) -> Result<xproto::Atom> {
+        if let Some(&atom) = self.0.lock().unwrap().get(name) {
+            return Ok(atom);
+        }
+        let atom = lookup.await?;
+        // An existing X11 atom lives for the server generation. A missing atom
+        // can appear later (e.g. after the window manager starts).
+        if atom != 0 {
+            self.0.lock().unwrap().insert(name, atom);
+        }
+        Ok(atom)
+    }
+}
 
 pub(super) const MAX_WINDOW_DEPTH: usize = 16;
 const MAX_WINDOWS_ABOVE: usize = 128;
@@ -315,14 +339,18 @@ impl Control {
         Ok(Some((*drawable, bounds.inner)))
     }
 
-    async fn atom(&self, name: &[u8]) -> Result<xproto::Atom> {
-        Ok(self
-            .connection
-            .intern_atom(true, name)
-            .await?
-            .reply()
-            .await?
-            .atom)
+    async fn atom(&self, name: &'static [u8]) -> Result<xproto::Atom> {
+        self.known_atoms
+            .get(name, async {
+                Ok(self
+                    .connection
+                    .intern_atom(true, name)
+                    .await?
+                    .reply()
+                    .await?
+                    .atom)
+            })
+            .await
     }
 
     pub(super) async fn managed_client_and_focus(&self) -> Result<(u32, u32)> {
@@ -770,6 +798,76 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[tokio::test]
+    async fn only_successful_present_atoms_skip_later_requests() {
+        let atoms = KnownAtoms::default();
+        let name = b"_NET_ACTIVE_WINDOW";
+        let requests = std::cell::Cell::new(0);
+        let resolve = |reply| async {
+            requests.set(requests.get() + 1);
+            reply
+        };
+        {
+            let lookup = atoms.get(name, std::future::pending());
+            tokio::pin!(lookup);
+            assert!(futures_util::poll!(lookup).is_pending());
+        }
+        assert_eq!(atoms.get(name, resolve(Ok(0))).await.unwrap(), 0);
+        assert!(
+            atoms
+                .get(name, resolve(Err(anyhow::anyhow!("lookup failed"))))
+                .await
+                .is_err()
+        );
+        assert_eq!(atoms.get(name, resolve(Ok(42))).await.unwrap(), 42);
+        for _ in 0..3 {
+            assert_eq!(atoms.get(name, resolve(Ok(0))).await.unwrap(), 42);
+        }
+        assert_eq!(requests.get(), 3);
+    }
+
+    #[tokio::test]
+    #[ignore = "creates one atom on an isolated Xvfb server"]
+    async fn x11_atom_discovery_and_warm_request_counts() -> Result<()> {
+        ensure!(
+            std::env::var("DESKTOP_MCP_XVFB_DISPLAY")
+                .ok()
+                .is_some_and(|display| {
+                    std::env::var("DISPLAY").as_deref() == Ok(display.as_str())
+                }),
+            "Run on an isolated Xvfb display"
+        );
+        async fn marker(control: &Control) -> Result<u64> {
+            let cookie = control.connection.get_input_focus().await?;
+            let sequence = cookie.sequence_number();
+            cookie.reply().await?;
+            Ok(sequence)
+        }
+        static TEST_ATOM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let name = TEST_ATOM
+            .get_or_init(|| format!("_MCP_TEST_{}", uuid::Uuid::new_v4()))
+            .as_bytes();
+        let control = Control::connect_display(geometry(0, 0, 320, 200)).await?;
+        let start = marker(&control).await?;
+        assert_eq!(control.atom(name).await?, 0);
+        assert_eq!(control.atom(name).await?, 0);
+        let create = control.connection.intern_atom(false, name).await?;
+        assert_eq!(create.sequence_number(), start + 3);
+        let id = create.reply().await?.atom;
+        assert_ne!(id, 0);
+        let start = marker(&control).await?;
+        assert_eq!(control.atom(name).await?, id);
+        assert_eq!(control.atom(name).await?, id);
+        assert_eq!(control.atom(name).await?, id);
+        assert_eq!(marker(&control).await?, start + 2); // One cold request, two warm hits.
+
+        let other = Control::connect_display(geometry(0, 0, 320, 200)).await?;
+        let start = marker(&other).await?;
+        assert_eq!(other.atom(name).await?, id);
+        assert_eq!(marker(&other).await?, start + 2); // The new connection starts cold.
+        Ok(())
     }
 
     #[test]

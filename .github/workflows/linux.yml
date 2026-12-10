@@ -58,6 +58,7 @@ jobs:
           xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
             export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
             cargo +stable test --locked --features desktop x11_control_on_virtual_display -- --ignored
+            cargo +stable test --locked --features desktop x11_atom_discovery_and_warm_request_counts -- --ignored
             cargo +stable test --locked --features desktop x11_drag_moves_with_left_held_and_releases_when_interrupted -- --ignored
             cargo +stable test --locked --features desktop x11_capture_on_virtual_display -- --ignored
           '
@@ -97,6 +98,7 @@ jobs:
             cargo +stable test --locked --features desktop atspi_reads_only_visible_named_controls_on_virtual_display -- --ignored
             cargo +stable test --locked --features desktop desktop_accessibility_button_explains_handoff -- --ignored
             cargo +stable test --locked --features desktop client_setup_copies_both_commands_on_virtual_display -- --ignored
+            cargo +stable test --locked --features desktop accessibility_poll_sleeps_off_page_and_refreshes_when_shown -- --ignored
           '
       - name: Test Firefox accessibility on a fresh virtual display
         run: |
