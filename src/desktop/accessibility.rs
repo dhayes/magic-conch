@@ -1687,6 +1687,16 @@ email = Gtk.Entry()
 email.get_accessible().set_name("Contact email")
 email.set_text("editable-value-must-remain-private")
 layout.pack_start(email, True, True, 0)
+status = Gtk.Statusbar()
+status.push(status.get_context_id("fixture"), "Saved")
+status.get_accessible().set_name("Saved")
+layout.pack_start(status, False, False, 0)
+status_group = Gtk.Box()
+status_group.get_accessible().set_role(Atk.Role.STATUSBAR)
+status_group.get_accessible().set_name("Synchronization")
+status_group.pack_start(Gtk.Label(label="Sync complete"), True, True, 0)
+layout.pack_start(status_group, False, False, 0)
+layout.pack_start(Gtk.Label(label="Private sidebar label"), False, False, 0)
 password = Gtk.Entry()
 password.set_visibility(False)
 password.get_accessible().set_name("protected-field-must-remain-private")
@@ -1813,12 +1823,31 @@ Gtk.main()
             .recheck_accessibility_scope(&scope, &[found[0].control.bounds])
             .await?;
 
-        let overview = inspect(&sharing, None, None, false)
+        let overview = inspect(&sharing, None, None, false, false)
             .await
             .map_err(anyhow::Error::msg)?;
         let exported =
             serde_json::to_string(&overview.nodes.iter().map(|n| &n.fields).collect::<Vec<_>>())?;
         assert!(!exported.contains("must-remain-private") && !exported.contains("Hidden"));
+        assert!(!exported.contains("Saved"));
+        for (query, expected) in [
+            ("sAvEd", Some("Saved")),
+            ("sync complete", Some("Sync complete")),
+            ("Save", None),
+            ("Private sidebar label", None),
+            ("editable-value-must-remain-private", None),
+            ("protected-field-must-remain-private", None),
+        ] {
+            let inspection = inspect(&sharing, Some(query), None, false, true)
+                .await
+                .map_err(anyhow::Error::msg)?;
+            assert_eq!(
+                inspection.status_match.as_deref(),
+                expected,
+                "query {query}"
+            );
+            assert!(inspection.nodes.is_empty());
+        }
         let export = found[0].control.bounds;
         let overlay = x11.generate_id().await?;
         x11.create_window(
@@ -1838,7 +1867,7 @@ Gtk.main()
         .check()
         .await?;
         x11.map_window(overlay).await?.check().await?;
-        let covered = inspect(&sharing, None, None, false)
+        let covered = inspect(&sharing, None, None, false, false)
             .await
             .map_err(anyhow::Error::msg)?;
         assert!(
@@ -1855,7 +1884,7 @@ Gtk.main()
         );
         x11.destroy_window(overlay).await?.check().await?;
 
-        let removes = inspect(&sharing, Some("mOv"), None, false)
+        let removes = inspect(&sharing, Some("mOv"), None, false, false)
             .await
             .map_err(anyhow::Error::msg)?;
         let remove_in = |row: &str| {
@@ -1898,7 +1927,7 @@ Gtk.main()
                 fixture_output.next_line().await?.as_deref(),
                 Some("changed")
             );
-            let current = inspect(&sharing, None, Some(checkbox), false)
+            let current = inspect(&sharing, None, Some(checkbox), false, false)
                 .await
                 .map_err(anyhow::Error::msg)?;
             assert_eq!(current.nodes.len(), 1);
@@ -1960,7 +1989,7 @@ Gtk.main()
             fixture_output.next_line().await?.as_deref(),
             Some("changed")
         );
-        let bounded = inspect(&sharing, Some("absent-needle"), None, false)
+        let bounded = inspect(&sharing, Some("absent-needle"), None, false, false)
             .await
             .map_err(anyhow::Error::msg)?;
         assert!(bounded.nodes.is_empty());

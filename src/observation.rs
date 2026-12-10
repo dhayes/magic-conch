@@ -41,6 +41,9 @@ pub(crate) struct WindowInspection {
     #[schemars(length(min = 1, max = 128))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) within_ref: Option<String>,
+    /// Look only for an exact, case-insensitive native status-bar message. Requires query and supports_status_match.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) match_status: bool,
     /// Limit results to controls under a verified document ancestor, such as a Firefox page. Requires supports_document_inspection.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) document_only: bool,
@@ -57,6 +60,13 @@ impl WindowInspection {
             q.trim().is_empty() || q.chars().count() > 240 || q.chars().any(char::is_control)
         }) {
             return Err("Supply a discovery query of 1 to 240 printable characters.");
+        }
+        if self.match_status
+            && (self.query.is_none() || self.document_only || self.within_ref.is_some())
+        {
+            return Err(
+                "Status matching requires a query in the focused window. Omit within_ref and document_only.",
+            );
         }
         if self.within_ref.as_ref().is_some_and(|r| {
             r.is_empty() || r.len() > 128 || !r.bytes().all(|b| b.is_ascii_graphic())
@@ -280,6 +290,30 @@ fn pixel_bounds(bounds: NormalizedBounds, size: (u32, u32), point: (u32, u32)) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_status_match_requires_one_explicit_window_query() {
+        for args in [
+            json!({"match_status":true}),
+            json!({"match_status":true,"query":" "}),
+            json!({"match_status":true,"query":"Saved","within_ref":"group"}),
+            json!({"match_status":true,"query":"Saved","document_only":true}),
+        ] {
+            let inspection: WindowInspection = serde_json::from_value(args).unwrap();
+            assert!(inspection.validate().is_err());
+        }
+        let query: WindowInspection =
+            serde_json::from_value(json!({"match_status":true,"query":"Saved"})).unwrap();
+        assert!(query.validate().is_ok());
+        let ordinary = WindowInspection::default();
+        assert!(!ordinary.match_status);
+        assert!(
+            serde_json::to_value(ordinary)
+                .unwrap()
+                .get("match_status")
+                .is_none()
+        );
+    }
 
     #[test]
     fn document_inspection_filter_is_optional_on_the_wire() {

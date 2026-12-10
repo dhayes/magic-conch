@@ -31,6 +31,7 @@ pub(crate) async fn named_preview(
             session_id: None,
             query: Some(control.name.clone()),
             within_ref: None,
+            match_status: false,
             document_only: false,
         },
         Some(control.clone()),
@@ -108,6 +109,14 @@ pub(crate) async fn inspect_window(mut request: observation::WindowInspection) -
                 "Check desktop_status."
             },
             visual,
+        );
+    }
+    if request.match_status && status["supports_status_match"] != true {
+        return observation::inspection_failure(
+            "unsupported",
+            "This panel does not support native status matching.",
+            "Use ordinary window inspection or a screenshot of the shared display.",
+            false,
         );
     }
     if request.document_only && status["supports_document_inspection"] != true {

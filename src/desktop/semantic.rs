@@ -133,7 +133,11 @@ impl Controller {
             );
         };
         let unique = if let Some(exact) = &exact {
-            if exact.validate().is_err() || request.within_ref.is_some() || request.document_only {
+            if exact.validate().is_err()
+                || request.within_ref.is_some()
+                || request.document_only
+                || request.match_status
+            {
                 return super::tool_error("Invalid named preview.");
             }
             accessibility::unique_reference(sharing, exact)
@@ -146,6 +150,7 @@ impl Controller {
         let verified_exact = unique.is_some();
         let inspection = if let Some(node) = unique {
             accessibility::Inspection {
+                status_match: None,
                 focus: None,
                 nodes: vec![node],
                 partial_reason: None,
@@ -156,6 +161,7 @@ impl Controller {
                 request.query.as_deref(),
                 within.as_ref(),
                 request.document_only,
+                request.match_status,
             )
             .await
             {
@@ -175,6 +181,25 @@ impl Controller {
                 "The sharing session changed during inspection.",
             )
             .click_result();
+        }
+        if request.match_status {
+            let coverage = if inspection.status_match.is_some() {
+                "first_match"
+            } else if inspection.partial_reason.is_some() {
+                "partial"
+            } else {
+                "complete"
+            };
+            let matches: Vec<_> = inspection
+                .status_match
+                .into_iter()
+                .map(|name| json!({"scope":"status_bar", "name":name}))
+                .collect();
+            return CallToolResult::structured(json!({
+                "status":"ok", "source":"accessibility", "session_id":session_id, "scope":"focused_shared_window",
+                "status_matches":matches, "coverage":coverage,
+                "partial_reason":inspection.partial_reason,
+            }));
         }
         if inspection.nodes.len() > MAX_REFERENCES {
             return AccessibleTargetFailure::unavailable(

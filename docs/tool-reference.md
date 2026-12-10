@@ -61,6 +61,12 @@ For a native HTML selection list in Firefox, use Tab to focus the collapsed list
 
 For a known exact label, `click_accessible` can resolve and activate it in one call. On Linux X11 a duplicate-name reply can include `candidates` with their verified group paths. Choose the reference only when its context identifies the intended row. In an inspection, follow each node’s `parent` for context. Search with `{"query":"email"}` or narrow with `{"within_ref":"<group ref>"}`. On Linux X11, `{"query":"menu_item"}` can list exposed menu items by role. Include the last observed `session_id` to reject a read if sharing changed. A partial result can omit matching controls. If the context leaves the intended target ambiguous, ask the user. For pictures, colors, layout or drag endpoints, go straight to `screenshot`. For copying through the UI, scroll, drag to select the text and use the native Copy shortcut, leaving the selection visible.
 
+On Linux X11, when `desktop_status.supports_status_match` is true, use `inspect_window({"match_status":true,"query":"Saved"})` to check a known message in the focused window’s native status bar. The match compares the accessible name exactly, ignoring case. `status_matches` contains at most one verified status-bar or contained label name. `coverage: first_match` records a positive observation. An empty list means the panel found no verified match. A partial scan includes its reason. Some apps draw their status as pixels or expose it outside a native status bar. The match describes the window focused at observation time. For a save or other consequential operation, check which document was affected separately.
+
+To check a message immediately after known steps, set `"observe":"status_match"` and `"observe_query":"Saved"` in `desktop_steps`. Read `observation.window.status_matches` and `coverage`. A panel without this capability rejects the batch before sending input. Replaying a completed batch returns its receipts and omits the observation.
+
+Status matching reads no document text, field values or password contents. It returns no input reference or keyboard token. Omit `within_ref` and `document_only` for this window-level check.
+
 | Task | MCP call with values from the current inspection |
 | --- | --- |
 | Click Remove in the Work row | `click_accessible({"session_id":"…","target_ref":"<Work Remove ref>"})` |

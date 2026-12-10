@@ -788,6 +788,7 @@ impl Controller {
             "supports_keyboard_shortcuts": state.keyboard_scope() != "unavailable",
             "supports_workflow_v1": supports_accessibility_controls && control_granted,
             "supports_document_inspection": supports_accessibility_controls,
+            "supports_status_match": supports_accessibility_controls,
             "supports_key_holds": matches!(&state.phase, Phase::Live(session)
                 if matches!(session.as_ref(), Session::X11(sharing) if sharing.control_enabled())),
             "supports_verified_model": true,

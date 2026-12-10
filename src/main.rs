@@ -527,7 +527,7 @@ impl DesktopServer {
     }
 
     #[tool(
-        description = "Discover visible controls, groups, names, and states in the focused shared window without a screenshot or local model. Use {} for an unfamiliar layout, document_only to focus on page controls when supported, query to discover a label, or within_ref to narrow a group or read one control's current state. An optional session_id restricts the read to that grant. When the reply supplies keyboard_frame_id, use it as frame_id for one keyboard action in the observed window. Partial results cannot establish absence or uniqueness. For a known exact label in the intended window, click_accessible can activate it directly. Use screenshot for pictures, geometry, or dragging."
+        description = "Discover visible controls, groups, names, and states in the focused shared window without a screenshot or local model. Use {} for an unfamiliar layout, document_only to focus on page controls when supported, query to discover a label, or within_ref to narrow a group or read one control's current state. When supports_status_match is true, use match_status with query to check a known exact native status-bar message. An optional session_id restricts the read to that grant. When the reply supplies keyboard_frame_id, use it as frame_id for one keyboard action in the observed window. Partial results cannot establish absence or uniqueness. For a known exact label in the intended window, click_accessible can activate it directly. Use screenshot for pictures, geometry, or dragging."
     )]
     async fn inspect_window(
         &self,
