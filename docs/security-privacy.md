@@ -6,7 +6,9 @@ Use the preview with a trusted MCP client that you start on the same machine and
 
 The MCP client starts the adapter and talks to it over stdin and stdout. For live Linux sharing, the adapter and panel use a Unix socket in the account's private `XDG_RUNTIME_DIR`. Both sides check that the connected process has the same user ID. The panel grants access to the chosen display and requires a separate local action to enable input. Programs running as the same user are in the trust boundary, and an X11 server can grant other connected X11 programs broad screen and input access independently of this panel. Keep the adapter and socket out of remote relays and shared-service setups.
 
-During an approved input session, detected local activity interrupts or pauses assistant control. Close the panel or use **Stop sharing** to revoke capture and control. Where the panel shows the `Ctrl+Escape` shortcut, you can also use it to stop sharing. Revocation applies to future access. The MCP client may retain data it has already received.
+During an approved input session, detected local activity interrupts or pauses assistant control. Choose **Stop sharing** to revoke capture and control. Closing the regular launcher window or choosing **Quit** from the tray also ends sharing. Hiding the tray popup, pressing Escape in that popup, or clicking away leaves the session active. On X11, **Ctrl+Escape** stops a control grant. For an X11 view-only grant, use **Stop sharing**, close the regular launcher window, or choose **Quit**. On Wayland, the stop shortcut requires the active keyboard monitor.
+
+After stopping, call `desktop_status` from the client connected to the live panel and check for `status: disconnected` and `capture_available: false`. Revocation applies to future access. The MCP client may retain screenshots and other data it has already received.
 
 ## Data the client can receive
 

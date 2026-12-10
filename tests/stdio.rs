@@ -20,10 +20,22 @@ async fn default_mode_exposes_only_desktop_status() {
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0]["name"], "desktop_status");
 
-        assert_structured_text(
-            &call(&mut input, &mut output, 3, "desktop_status").await,
-            json!({"status": "disconnected", "capture_available": false}),
-        );
+        let result = call(&mut input, &mut output, 3, "desktop_status").await;
+        let fields = &result["structuredContent"];
+        assert_eq!(fields["status"], "disconnected");
+        assert_eq!(fields["capture_available"], false);
+        assert_eq!(fields["reason"], "status_only");
+        let guidance = fields["next_action"].as_str().unwrap();
+        if cfg!(all(target_os = "linux", feature = "desktop")) {
+            assert!(guidance.contains("--desktop-mcp"));
+        } else if cfg!(target_os = "linux") {
+            assert!(guidance.contains("--features desktop"));
+        } else if cfg!(target_os = "macos") {
+            assert!(guidance.contains("--macos-mcp"));
+        } else {
+            assert!(guidance.contains("--fixture"));
+        }
+        assert_structured_text(&result, fields.clone());
 
         for (id, name) in [(4, "screenshot"), (5, "describe_screen")] {
             send(
@@ -44,6 +56,28 @@ async fn default_mode_exposes_only_desktop_status() {
     })
     .await
     .expect("the default MCP session timed out");
+}
+
+#[tokio::test]
+async fn fixture_screenshot_survives_invalid_optional_model_settings() {
+    timeout(Duration::from_secs(10), async {
+        let (mut child, mut input, mut output) = start(
+            &["--fixture"],
+            &[("LINUX_DESKTOP_MCP_OLLAMA_PORT", "invalid")],
+        ).await;
+        let failure = call(&mut input, &mut output, 2, "describe_screen").await;
+        assert_description_error(&failure, "LINUX_DESKTOP_MCP_OLLAMA_PORT must be a positive integer.");
+        let result = call(&mut input, &mut output, 3, "screenshot").await;
+        assert_ne!(result["isError"], true);
+        let bytes = STANDARD.decode(result["content"][0]["data"].as_str().unwrap()).unwrap();
+        assert_eq!(bytes, include_bytes!("../fixtures/test-editor.png").as_slice());
+        let preview = request(&mut input, &mut output, 4, "tools/call",
+            json!({"name":"desktop_action","arguments":{"session_id":"fixture","instruction":"press Enter"}})).await;
+        assert_ne!(preview["isError"], true);
+        assert_eq!(preview["structuredContent"]["executed"], false);
+        drop(input);
+        assert!(child.wait().await.unwrap().success());
+    }).await.expect("fixture transport or shutdown timed out");
 }
 
 #[tokio::test]
@@ -92,6 +126,154 @@ async fn fixture_mode_returns_the_bundled_png_over_stdio() {
     })
     .await
     .expect("the fixture MCP session timed out");
+}
+
+#[cfg(all(target_os = "linux", not(feature = "desktop")))]
+#[test]
+fn desktop_options_explain_the_missing_build_feature() {
+    for flag in ["--desktop-ui", "--desktop-mcp"] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_linux-desktop-mcp"))
+            .arg(flag)
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("--features desktop"));
+    }
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[tokio::test]
+async fn desktop_status_distinguishes_panel_absence_refusal_and_an_inactive_grant() {
+    use std::os::unix::fs::DirBuilderExt;
+    use tokio::{io::AsyncReadExt, net::UnixListener};
+
+    timeout(Duration::from_secs(10), async {
+        let runtime = std::env::temp_dir().join(format!("desktop-mcp-{}", uuid::Uuid::new_v4()));
+        let directory = runtime.join("linux-desktop-mcp");
+        std::fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
+        let (mut server, mut input, mut output) = start(
+            &["--desktop-mcp"], &[("XDG_RUNTIME_DIR", runtime.to_str().unwrap())],
+        ).await;
+
+        let absent = call(&mut input, &mut output, 3, "desktop_status").await;
+        assert_ne!(absent["isError"], true);
+        assert_eq!(absent["structuredContent"]["status"], "disconnected");
+        assert_eq!(absent["structuredContent"]["capture_available"], false);
+        assert_eq!(absent["structuredContent"]["reason"], "panel_not_found");
+        assert!(absent["structuredContent"]["next_action"].as_str().unwrap().contains("same graphical login"));
+
+        std::fs::DirBuilder::new().mode(0o700).create(&directory).unwrap();
+        let path = directory.join("desktop.sock");
+        drop(UnixListener::bind(&path).unwrap());
+        let refused = call(&mut input, &mut output, 4, "desktop_status").await;
+        assert_eq!(refused["isError"], true);
+        assert_eq!(refused["structuredContent"]["status"], "unavailable");
+        assert_eq!(refused["structuredContent"]["reason"], "panel_connection_refused");
+        assert!(refused["structuredContent"]["next_action"].as_str().unwrap().contains("Reopen"));
+
+        std::fs::remove_file(&path).unwrap();
+        let listener = UnixListener::bind(path).unwrap();
+        let panel = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = vec![0; socket.read_u32().await.unwrap() as usize];
+            socket.read_exact(&mut request).await.unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&request).unwrap(), json!("Status"));
+            let reply = json!({"content":[], "structuredContent":{"status":"disconnected","capture_available":false}}).to_string();
+            socket.write_u32(reply.len() as u32).await.unwrap();
+            socket.write_all(reply.as_bytes()).await.unwrap();
+        });
+        let idle = call(&mut input, &mut output, 5, "desktop_status").await;
+        let fields = &idle["structuredContent"];
+        assert_eq!(fields["status"], "disconnected");
+        assert_eq!(fields["capture_available"], false);
+        assert_eq!(fields["reason"], "sharing_inactive");
+        assert!(fields["next_action"].as_str().unwrap().contains("Start sharing"));
+        assert_structured_text(&idle, fields.clone());
+        for reply in [absent, refused, idle] {
+            assert!(!reply.to_string().contains(runtime.to_str().unwrap()));
+        }
+        panel.await.unwrap();
+        drop(input);
+        assert!(server.wait().await.unwrap().success());
+        std::fs::remove_dir_all(runtime).unwrap();
+    }).await.expect("desktop status diagnostics timed out");
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[tokio::test]
+async fn replacing_the_adapter_requires_reconnect_to_clear_guidance() {
+    use std::{fs, path::Path};
+
+    async fn catalog_and_status(
+        id: u32,
+        input: &mut ChildStdin,
+        output: &mut Lines<BufReader<ChildStdout>>,
+    ) -> Value {
+        let catalog = request(input, output, id, "tools/list", json!({})).await;
+        let mut names: Vec<_> = catalog["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        for route in ["drag", "press_shortcut", "right_click"] {
+            assert!(names.contains(&route), "missing route {route}");
+        }
+        let status = call(input, output, id + 1, "desktop_status").await;
+        let fields = &status["structuredContent"];
+        assert_eq!(fields["adapter_tools"], json!(names));
+        fields.clone()
+    }
+
+    struct InstallDir(std::path::PathBuf);
+    impl Drop for InstallDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let binary = Path::new(env!("CARGO_BIN_EXE_linux-desktop-mcp"));
+    // Stage both files on the executable's filesystem, as in a package upgrade.
+    let directory = binary.with_file_name(format!("adapter-update-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&directory).unwrap();
+    let install = InstallDir(directory);
+    let executable = install.0.join("linux-desktop-mcp");
+    let replacement = install.0.join("replacement");
+    fs::copy(binary, &executable).unwrap();
+    fs::hard_link(binary, &replacement).unwrap();
+
+    timeout(Duration::from_secs(10), async {
+        let args = ["--desktop-mcp"];
+        let settings = [("XDG_RUNTIME_DIR", "")];
+        let (mut original, mut input, mut output) =
+            start_command(Command::new(&executable), &args, &settings).await;
+        let initial = catalog_and_status(2, &mut input, &mut output).await;
+        assert!(initial.get("adapter_guidance").is_none());
+
+        fs::rename(replacement, &executable).unwrap();
+        let stale = catalog_and_status(4, &mut input, &mut output).await;
+        assert_eq!(initial["adapter_tools"], stale["adapter_tools"]);
+        assert!(
+            stale["adapter_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("Reconnect")
+        );
+
+        drop(input);
+        assert!(original.wait().await.unwrap().success());
+        let (mut fresh, mut input, mut output) =
+            start_command(Command::new(&executable), &args, &settings).await;
+        let refreshed = catalog_and_status(2, &mut input, &mut output).await;
+        assert_eq!(initial["adapter_tools"], refreshed["adapter_tools"]);
+        assert!(refreshed.get("adapter_guidance").is_none());
+        drop(input);
+        assert!(fresh.wait().await.unwrap().success());
+    })
+    .await
+    .expect("timed out checking adapter replacement and reconnection");
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop"))]
@@ -209,7 +391,8 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
         assert!(description.contains("Observe possible side effects before retrying"));
         let direct = &accessible["inputSchema"];
         assert_eq!(direct["required"], json!(["session_id"]));
-        for field in ["control", "image_result", "expected_result", "expected_focus_ref"] {
+        assert!(direct["properties"].get("image_result").is_none());
+        for field in ["control", "expected_result", "expected_focus_ref"] {
             assert!(direct["properties"].get(field).is_some());
         }
         for name in ["type_text", "press_key", "press_shortcut"] {
@@ -1025,7 +1208,7 @@ async fn focused_description_is_discoverable_and_preserves_omitted_arguments() {
                 "control":{"name":"Save","role":"button"}
             }}),
         ).await;
-        assert_description_error(&both, "Supply at most one of question, locate, control, or image_result");
+        assert_description_error(&both, "Supply at most one of question, locate, or control");
         let unsupported = request(
             &mut input, &mut output, 7, "tools/call",
             json!({"name":"describe_screen","arguments":{"control":{"name":"Save","role":"button"}}}),
@@ -1181,9 +1364,9 @@ async fn newer_adapter_checks_panel_capabilities_before_using_new_requests() {
         }}});
         let old_click_status = json!({"status":"sharing","supports_click_verification":true});
         let verified = json!({"status":"sent","input_dispatch":"dispatched","verification":{"status":"verified"}});
-        let direct_arguments = json!({"session_id":"test","image_result":{"ordinal":3}});
+        let direct_arguments = json!({"session_id":"test","control":{"name":"Save","role":"button"}});
         let direct_request = json!({"InputV2":{"ClickAccessible":{
-            "session_id":"test","image_result":{"ordinal":3},"control":null,"expected_result":null
+            "session_id":"test","control":{"name":"Save","role":"button"},"expected_result":null
         }}});
         let right_arguments = json!({
             "session_id":"test","frame_id":"old-frame","x":10,"y":10

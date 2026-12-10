@@ -8,8 +8,8 @@ Install rustup using the [official setup instructions](https://rustup.rs/). Open
 
 ```sh
 sudo apt install git
-git clone https://github.com/dhayes/linux-desktop-mcp.git
-cd linux-desktop-mcp
+git clone https://github.com/dhayes/magic-conch.git
+cd magic-conch
 ```
 
 Install the preview toolchain.
@@ -35,7 +35,7 @@ Run the panel in a graphical login. Keep this process open and run the client fr
 target/debug/linux-desktop-mcp --desktop-ui
 ```
 
-Use the output of `realpath target/debug/linux-desktop-mcp` in the client registration from the [quick start](../README.md#quick-start). The installed package uses `/usr/bin/linux-desktop-mcp`.
+Open **Sharing → Connect an MCP client** for a command using this build and its graphical login’s runtime directory. The installed package uses `/usr/bin/linux-desktop-mcp`. [Quick start](../README.md#quick-start)
 
 Run the desktop test suite with `cargo +1.100.1 test --locked --features desktop`. See the [Linux workflow](../.github/workflows/linux.yml) for isolated X11, private portal, accessibility and packaging tests.
 
@@ -63,7 +63,7 @@ RUSTUP_TOOLCHAIN=1.100.1 bash scripts/build-linux.sh
 
 To also build the optional `linux-desktop-mcp-ollama` companion, install `curl` and `zstd` and run `bash scripts/build-linux.sh --package`. The companion downloads roughly 1.5 GB and checks the archive's SHA-256 before extraction. Both builds print their verified `.deb` paths under `target/linux-dev`. [Ollama release assets](https://github.com/ollama/ollama/releases/expanded_assets/v0.40.17)
 
-The existing Linux build workflow produces development packages for Ubuntu 24.04 on amd64 and arm64. The amd64 development package also targets Mint 22. The developer preview has a narrower Ubuntu 24.04 amd64 Xorg target. Use the historical development artifacts only when you intend to test those builds. [Linux workflow runs](https://github.com/dhayes/linux-desktop-mcp/actions/workflows/linux.yml) · [Preview workflow](../.github/workflows/preview.yml)
+The Linux workflow builds development packages for Ubuntu 24.04 on amd64 and arm64. The amd64 development package also targets Mint 22. Development artifact uploads are restricted to trusted runs in private repositories. Build locally to test the package from this checkout. The developer preview targets Ubuntu 24.04 amd64 on Xorg. [Linux workflow](../.github/workflows/linux.yml) · [Preview workflow](../.github/workflows/preview.yml)
 
 For an existing version that contains `+ollama`, install the companion in its own `apt install` command before upgrading the app so Debian can transfer ownership of the runtime. Later app upgrades leave the companion installed. To reinstall the same version, use `sudo apt install --reinstall ./linux-desktop-mcp_VERSION_ARCH.deb` with the actual filename.
 

@@ -2,14 +2,14 @@ use std::{
     env, fs,
     future::Future,
     io,
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
 use anyhow::{Context as _, Result, ensure};
-use rmcp::model::CallToolResult;
+use rmcp::model::{CallToolResult, ContentBlock};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -75,7 +75,6 @@ pub(crate) enum Request {
         exact: Option<crate::observation::ControlQuery>,
     },
     AccessibilityControl(crate::observation::ControlQuery),
-    AccessibilityImageResult(crate::observation::ImageResultQuery),
     Input(Action),
     // Old panels have different consent and target guarantees.
     InputV2(Action),
@@ -94,9 +93,7 @@ impl Request {
             Self::InspectDesktop { .. } => "inspect_desktop",
             Self::FocusContext { .. } => "X11 workflow focus",
             Self::InspectWindow { .. } => "inspect_window",
-            Self::AccessibilityControl(_) | Self::AccessibilityImageResult(_) => {
-                "accessibility lookup"
-            }
+            Self::AccessibilityControl(_) => "accessibility lookup",
             Self::LocateVisual(_) | Self::FocusedDescription(_) | Self::Description => {
                 "describe_screen"
             }
@@ -140,12 +137,17 @@ pub(super) struct Socket {
 fn directory() -> Result<PathBuf> {
     let path =
         PathBuf::from(env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is required")?);
+    validate_runtime_directory(&path)?;
+    Ok(path.join("linux-desktop-mcp"))
+}
+
+pub(super) fn validate_runtime_directory(path: &Path) -> Result<()> {
     ensure!(
         path.is_absolute()
-            && is_private_directory(&path).context("Unable to inspect XDG_RUNTIME_DIR")?,
+            && is_private_directory(path).context("Unable to inspect XDG_RUNTIME_DIR")?,
         "The current user needs a private XDG_RUNTIME_DIR"
     );
-    Ok(path.join("linux-desktop-mcp"))
+    Ok(())
 }
 
 fn effective_uid() -> libc::uid_t {
@@ -163,6 +165,22 @@ fn verify_peer(stream: &UnixStream) -> Result<()> {
         stream.peer_cred()?.uid() == effective_uid(),
         "The desktop socket peer belongs to another user"
     );
+    Ok(())
+}
+
+// The app directory is user-private. The caller holds desktop.lock until cleanup ends.
+fn remove_socket(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(info) => {
+            ensure!(
+                info.file_type().is_socket(),
+                "An unexpected file occupies desktop.sock. Inspect and move it before restarting the panel."
+            );
+            fs::remove_file(path)?;
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error.into()),
+    }
     Ok(())
 }
 
@@ -188,11 +206,7 @@ impl Socket {
         lock.try_lock()
             .context("A desktop panel is already running")?;
         let path = path.join("desktop.sock");
-        if let Err(error) = fs::remove_file(&path)
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            return Err(error.into());
-        }
+        remove_socket(&path)?;
         let listener = UnixListener::bind(&path)?;
         Ok(Self {
             listener,
@@ -248,7 +262,7 @@ where
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        let _ = remove_socket(&self.path);
     }
 }
 
@@ -455,6 +469,55 @@ async fn input_exchange(
 #[cfg(test)]
 static TEST_CONNECTION: std::sync::Mutex<Option<UnixStream>> = std::sync::Mutex::new(None);
 
+#[cfg(test)]
+tokio::task_local! {
+    static SCRIPTED_CONNECTIONS: std::cell::RefCell<std::collections::VecDeque<UnixStream>>;
+}
+
+/// Run one workflow future against a panel that checks each length-prefixed request in order.
+#[cfg(test)]
+pub(super) async fn with_scripted_panel<T>(
+    exchanges: Vec<(serde_json::Value, CallToolResult)>,
+    client: impl Future<Output = T>,
+) -> T {
+    assert!(
+        exchanges.len() <= 64,
+        "panel script exceeds its socket budget"
+    );
+    let mut connections = std::collections::VecDeque::new();
+    let mut replies = Vec::new();
+    for (request, reply) in exchanges {
+        let (client, panel) = UnixStream::pair().unwrap();
+        connections.push_back(client);
+        replies.push((panel, request, reply));
+    }
+
+    let serve = async {
+        for (mut panel, expected, reply) in replies {
+            let request: serde_json::Value = receive_message(&mut panel).await.unwrap();
+            assert_eq!(request, expected, "unexpected panel request");
+            write(&mut panel, &reply).await.unwrap();
+        }
+    };
+    let check_client = async {
+        let result = client.await;
+        SCRIPTED_CONNECTIONS.with(|connections| {
+            assert!(
+                connections.borrow().is_empty(),
+                "workflow skipped a panel request"
+            );
+        });
+        result
+    };
+    let run = SCRIPTED_CONNECTIONS.scope(std::cell::RefCell::new(connections), async {
+        let (result, ()) = tokio::join!(check_client, serve);
+        result
+    });
+    timeout(HANDSHAKE_TIMEOUT, run)
+        .await
+        .expect("scripted panel timed out")
+}
+
 pub(crate) async fn status() -> CallToolResult {
     read_status(false).await
 }
@@ -469,7 +532,9 @@ async fn read_status(include_accessibility: bool) -> CallToolResult {
             Ok(socket) => socket,
             Err(error) if error.is::<PanelAbsent>() => {
                 return Ok(CallToolResult::structured(serde_json::json!({
-                    "status": "disconnected", "capture_available": false
+                    "status": "disconnected", "capture_available": false,
+                    "reason": "panel_not_found",
+                    "next_action": "If you want to share, open Linux Desktop MCP in the same graphical login as the client."
                 })));
             }
             Err(error) => return Err(error),
@@ -515,10 +580,27 @@ async fn read_status(include_accessibility: bool) -> CallToolResult {
     .and_then(|result| result);
     result
         .map(|mut reply| {
+            if let Some(fields) = reply.structured_content.as_mut()
+                && fields["status"] == "disconnected"
+                && fields.get("reason").is_none()
+            {
+                fields["reason"] = serde_json::json!("sharing_inactive");
+                if fields.get("next_action").is_none() {
+                    fields["next_action"] = serde_json::json!("The panel is open. If you want to share a view, select a display, leave keyboard and pointer control unchecked, and choose Start sharing.");
+                }
+                reply.content = vec![ContentBlock::text(fields.to_string())];
+            }
             super::scrub_monitor_status(&mut reply);
             reply
         })
         .unwrap_or_else(|error| {
+            if error.downcast_ref::<io::Error>().is_some_and(|error| error.kind() == io::ErrorKind::ConnectionRefused) {
+                return CallToolResult::structured_error(serde_json::json!({
+                    "status": "unavailable", "reason": "panel_connection_refused",
+                    "message": "The desktop panel connection was refused.",
+                    "next_action": "Reopen Linux Desktop MCP in the same graphical login as the client, then check desktop_status."
+                }));
+            }
             CallToolResult::structured_error(serde_json::json!({
                 "status": "unavailable",
                 "message": error.to_string(),
@@ -538,6 +620,15 @@ impl std::fmt::Display for PanelAbsent {
 impl std::error::Error for PanelAbsent {}
 
 pub(super) async fn connect() -> Result<UnixStream> {
+    #[cfg(test)]
+    if let Ok(socket) = SCRIPTED_CONNECTIONS.try_with(|connections| {
+        connections
+            .borrow_mut()
+            .pop_front()
+            .expect("workflow opened an extra panel connection")
+    }) {
+        return Ok(socket);
+    }
     #[cfg(test)]
     if let Some(socket) = TEST_CONNECTION.lock().unwrap().take() {
         return Ok(socket);
@@ -601,6 +692,43 @@ pub(super) mod tests {
     use crate::input::{Event, InputPace, Sink};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    #[test]
+    fn socket_cleanup_preserves_unexpected_entries() -> Result<()> {
+        let directory = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::DirBuilder::new().mode(0o700).create(&directory)?;
+        let path = directory.join("desktop.sock");
+        let target = directory.join("sentinel");
+        let check = (|| -> Result<()> {
+            remove_socket(&path)?;
+            fs::write(&path, b"preserve")?;
+            assert!(remove_socket(&path).is_err());
+            assert_eq!(fs::read(&path)?, b"preserve");
+            fs::rename(&path, &target)?;
+            std::os::unix::fs::symlink(&target, &path)?;
+            assert!(remove_socket(&path).is_err());
+            assert_eq!(fs::read_link(&path)?, target);
+            assert_eq!(fs::read(&target)?, b"preserve");
+            Ok(())
+        })();
+        fs::remove_dir_all(directory)?;
+        check
+    }
+
+    #[test]
+    fn socket_cleanup_reclaims_stale_socket() -> Result<()> {
+        let directory = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::DirBuilder::new().mode(0o700).create(&directory)?;
+        let path = directory.join("desktop.sock");
+        let check = (|| -> Result<()> {
+            drop(std::os::unix::net::UnixListener::bind(&path)?);
+            remove_socket(&path)?;
+            assert!(!path.try_exists()?);
+            Ok(())
+        })();
+        fs::remove_dir_all(directory)?;
+        check
+    }
+
     pub(crate) async fn check_x11_input_replies(
         sharing: crate::x11::Sharing,
         focused_window: u32,
@@ -609,7 +737,8 @@ pub(super) mod tests {
             let (client, mut panel) = UnixStream::pair()?;
             let serve = async {
                 let request = receive_message(&mut panel).await?;
-                controller.respond(request, &mut panel).await
+                // Keep the full request router out of the round-trip future's stack frame.
+                Box::pin(controller.respond(request, &mut panel)).await
             };
             let mut submitted = false;
             let call = exchange(request, std::future::ready(Ok(client)), &mut submitted);
@@ -625,6 +754,33 @@ pub(super) mod tests {
             "isolated display",
         );
         controller.activity(grant.generation, "idle");
+        let status = round_trip(&controller, Request::Status)
+            .await?
+            .structured_content
+            .unwrap();
+        assert_eq!(status["emulate_human_navigation"], true);
+        assert!(
+            status["navigation_guidance"]
+                .as_str()
+                .unwrap()
+                .contains("visible controls")
+        );
+        controller
+            .model
+            .lock()
+            .unwrap()
+            .set_emulate_human_navigation(false);
+        let updated = round_trip(&controller, Request::Status)
+            .await?
+            .structured_content
+            .unwrap();
+        assert_eq!(updated["emulate_human_navigation"], false);
+        assert_ne!(
+            updated["navigation_guidance"],
+            status["navigation_guidance"]
+        );
+        assert_eq!(updated["control_revision"], status["control_revision"]);
+        assert_eq!(updated["session_id"], status["session_id"]);
         let screenshot = round_trip(&controller, Request::Screenshot).await?;
         assert_ne!(screenshot.is_error, Some(true));
         let metadata: serde_json::Value =

@@ -127,7 +127,6 @@ impl Resolution {
 }
 
 pub(crate) async fn resolve(
-    model: &crate::ollama::Ollama,
     request: &Instruction,
     frame: &crate::fixture::Fixture,
     budget: &VisionBudget,
@@ -136,6 +135,7 @@ pub(crate) async fn resolve(
         return Ok((resolution, None));
     }
     let permit = budget.acquire()?;
+    let model = crate::ollama::Ollama::for_fixture()?;
     if let Some(resolution) = classify_click(model, request).await? {
         return Ok((resolution, None));
     }

@@ -28,14 +28,24 @@ impl Region {
     }
 
     #[cfg(any(all(target_os = "linux", feature = "desktop"), test))]
-    pub(crate) fn around(size: (u32, u32), point: (u32, u32)) -> Self {
-        let x = point.0.saturating_sub(160);
-        let y = point.1.saturating_sub(120);
+    pub(crate) fn around(size: (u32, u32), point: (u32, u32), radius: (u32, u32)) -> Self {
+        let x = point.0.saturating_sub(radius.0);
+        let y = point.1.saturating_sub(radius.1);
         Self {
             x,
             y,
-            width: point.0.saturating_add(161).min(size.0) - x,
-            height: point.1.saturating_add(121).min(size.1) - y,
+            width: point
+                .0
+                .saturating_add(radius.0)
+                .saturating_add(1)
+                .min(size.0)
+                - x,
+            height: point
+                .1
+                .saturating_add(radius.1)
+                .saturating_add(1)
+                .min(size.1)
+                - y,
         }
     }
 }
@@ -131,7 +141,7 @@ mod tests {
         assert!(region.validate((50, 50), (20, 30)).is_err());
         for point in [(0, 0), (99, 99)] {
             assert!(
-                Region::around((100, 100), point)
+                Region::around((100, 100), point, (160, 120))
                     .validate((100, 100), point)
                     .is_ok()
             );

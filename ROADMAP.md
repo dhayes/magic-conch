@@ -1,22 +1,34 @@
 # Linux Desktop MCP · Project roadmap
 
-**Goal.** Let Claude or ChatGPT inspect and operate a desktop through a Rust MCP server. Linux is the first target, with separate macOS and Windows milestones. The user starts screen sharing and the assistant chooses a local description or a screenshot for each observation. The user can take over input without ending sharing or revoke the grant entirely.
+**Preview objective.** A developer using Claude Code or Codex on Ubuntu 24.04 amd64 in an Xorg login can show the client one selected display, inspect a native app, and end access from the panel. The first exercise uses a scratch window in view-only mode. Optional input requires another local grant. [Quick start](README.md#quick-start) · [Acceptance checklist](docs/acceptance.md)
 
-**Developer preview.** The first release candidate targets supervised use with a local MCP client on Ubuntu 24.04 amd64 in an Xorg login. Start with the model-free view-only quick start and use a scratch window to qualify optional input. The milestones below include earlier development and platform experiments. Check the acceptance record for what ran against the current candidate. [Quick start](README.md#quick-start) · [Acceptance checklist](docs/acceptance.md)
+## Product priorities and decisions
 
-## How the finished app works
+| Priority and problem | Decision and alternative considered | Cost, dependencies and risk | Acceptance |
+| --- | --- | --- | --- |
+| **First session.** A source user can register the wrong binary, and a client can filter out the private socket location. | Generate the command from the running panel, on demand, for one chosen client, including its private runtime location. Automatic modification of client configuration would add persistent writes and client-version dependencies. | Small Linux UI change. Paths need shell quoting and an executable identity check after package replacement. The user controls the clipboard and client setup. | From an installed package and a source path with spaces, register one client. While idle it sees the panel. Under a view-only grant it reads the counter without changing it. After Stop it receives no image. |
+| **Recovery.** The same disconnected status covered a status-only adapter, an absent panel and an idle panel. | Add a reason and a next step to the existing status response. Keep local consent; a reachable panel can legitimately remain idle. | Small adapter change. Preserve status and capture fields and keep unsafe permissions an error. Reclaim stale socket files while preserving unrelated filesystem entries. | Distinguish the three states and a refused connection. No failed connection or ended grant supplies an image. |
+| **Model-free trial.** An invalid optional model setting could abort the fixture before the first screenshot. | Initialise fixture inference on first model-dependent call. Direct screenshots and deterministic keyboard previews use their existing paths. | Small change. Reuse the model client within the stdio process. Configuration changes take effect after restart. | In one connection, receive a specific model error, retrieve the original fixture PNG, and obtain an unexecuted keyboard preview. |
+| **Release gate.** Physical grant, handoff and revocation behaviour depends on the desktop login. | Qualify a real Ubuntu GNOME Xorg session and both supported clients before expanding the preview target. | Requires a local graphical login. Use a test account and synthetic content. Never attach a real user's screen to a report. | Record the source or package revision, client version, selected display, expected image and denied post-stop read. Repeat takeover with input enabled. |
+| **Interaction quality.** Native apps expose uneven accessibility trees; pixels and vision carry cost and uncertainty. | Keep window-scoped roles, names and references first for identifiable controls. Use screenshots for appearance and insufficient evidence. Keep model descriptions and action previews optional. | AT-SPI coverage varies. Screenshot recipients see the selected display. Model-only retries add latency and can repeat a wrong answer. | On an unfamiliar native app and a browser, record verified outcomes, stale-target rejections, captures, inference calls and client gaps. Compare against direct accessibility and screenshot paths. |
+| **Platform expansion.** Wayland, macOS and remote clients introduce different consent and transport contracts. | Retain separate experimental qualification. Defer a hosted bridge and Windows implementation until the first local workflow is repeatable. | High support cost. A hosted bridge also changes the trust boundary and needs an owner decision. | Qualify each platform on its own native environment with its own grant, physical stop, reinstall and recovery evidence. |
 
-1. The user opens one desktop application and sets up local descriptions from its window. The app manages its bundled inference runtime and caches the model after a one-time download. The user clicks a display in the app’s visual layout and confirms sharing through the system picker where required. The panel shows the selected source, whether input is enabled and that the assistant can request descriptions or images.
-2. The assistant calls `describe_screen` when text is enough. The app sends the frame to local Ollama, validates the response and returns a structured description with a frame ID. The description can contain visible text and is shared with the calling assistant.
-3. The assistant can call `screenshot` directly whenever visual detail is worth the image tokens. Both tools are available within the same approved session, with no per-screenshot prompt or prerequisite tool call. If a description fails, the assistant decides what to request next.
-4. With locally approved input access, the client can use a specific mouse or keyboard tool or send a natural-language instruction to `desktop_action`. The local model translates the instruction into a typed action. The Rust app checks the session, target and display geometry before sending input.
-5. In a control session, local keyboard or pointer activity pauses assistant input, cancels actions in progress and triggers cleanup of held synthetic input. Sharing continues. After all keys and buttons are released and five seconds pass without activity, the assistant needs the current session ID and fresh observation. **Stop sharing** revokes the grant. **Ctrl+Escape** does the same on Wayland and during X11 control. Revocation invalidates frame IDs and discards pending observations and input. Restarting requires local approval. Content the client already received remains with the client.
+The most certain improvements above address source paths, disconnected states and optional model failures that can be reproduced without inference. The cost of completing the real desktop workflow and the value of more model tuning remain uncertain. Previous measurements on a small focused-question set reached 9/12 exact answers with Qwen3.5 0.8B at a 960 px edge and 5/12 at 480 px. Changing defaults requires broader task-level evidence. [Recorded vision pilots](docs/vision-latency.md)
+
+The [interaction speed experiments](docs/interaction-speed.md) define how to measure shorter supervised tasks against a correct outcome.
+
+## How a supervised session works
+
+1. Open the panel, register a local client and choose the display. Start in view-only mode. A connected client can receive a screenshot of that display even when local descriptions are off.
+2. On supported X11 apps, inspect accessible names, roles and states for a known task. Use pixels for appearance or ambiguous controls. The optional local model can answer visual questions or propose a target.
+3. For input, enable a fresh local control grant. Direct input tools validate session and target evidence. `desktop_action` returns a proposed action with `executed: false`; executing input is a separate operation. [Natural action contract](docs/natural-actions.md)
+4. Local input pauses assistant control. **Stop sharing** revokes future reads and input. Dismissing a tray popup leaves the grant active. Previously delivered content remains with the client. [Privacy and stop controls](docs/security-privacy.md)
 
 ## Architecture and libraries
 
 | Part | Implementation | Responsibility |
 |---|---|---|
-| MCP adapter | Rust, `rmcp`, Tokio and Serde | Stdio for local clients. Add Streamable HTTP for hosted clients when needed. Keep stdout exclusively for MCP. |
+| MCP adapter | Rust, `rmcp`, Tokio and Serde | Stdio for local clients. Hosted transport is deferred pending a separate trust and consent design. Keep stdout exclusively for MCP. |
 | Linux session owner | GTK4 panel and user-private Unix socket | Run the same executable in app or MCP mode. Keep grants and local controls in the panel. |
 | Linux capture | Wayland ScreenCast portal with `ashpd` and `pipewire`, or X11 capture through GDK | Share one monitor and keep source dimensions, scale and frame identity alongside the image. |
 | Local perception | App-managed Ollama and typed Serde responses. Live inference uses a process-verified loopback connection. Fixture and diagnostic modes use `reqwest`. | Download the chosen model on demand, cache it across launches and run live inference in local-only mode. |
@@ -25,6 +37,8 @@
 | Accessibility | X11 AT-SPI through `zbus` | Read names, roles, state and bounds when they can be restricted to the shared context. |
 
 The connector between an assistant and this app is separate from the GitHub connector used to develop the repository. Use of the finished app requires the machine running the desktop app to be available. A cloud client also needs an authorised route back to it.
+
+The stages below preserve development history and longer-term proposals. Use the priorities above for the next preview.
 
 ## Stage 1 · Rust MCP foundation — complete
 

@@ -60,7 +60,7 @@ pub(super) fn compare_context(
     point: (u32, u32),
     region: Option<Rect>,
 ) -> Result<ScreenChange> {
-    let rect = verification_rect(size, point, region)?;
+    let rect = preview_rect(size, point, region)?;
     let original = decode(before, size)?;
     if before == after {
         return Ok(ScreenChange::Stable);
@@ -196,10 +196,10 @@ pub(super) fn compare_targets(
 ) -> Result<TargetComparison> {
     let size = baseline.frame.pixels;
     let targets = baseline.targets;
-    let start = verification_rect(size, targets.start.0, targets.start.1)?;
+    let start = verification_rects(size, targets.start.0, targets.start.1, POINTER_MIN_RADIUS)?;
     let end = targets
         .end
-        .map(|(point, region)| verification_rect(size, point, region))
+        .map(|(point, region)| verification_rects(size, point, region, POINTER_MIN_RADIUS))
         .transpose()?;
     let before = baseline.frame.png.as_ref();
     let original = match baseline.decoded.get() {
@@ -214,7 +214,10 @@ pub(super) fn compare_targets(
     }
     let fresh = decode(after, size)?;
     let mut differences = None;
-    for rect in std::iter::once(start).chain(end) {
+    for rect in std::iter::once(start)
+        .chain(end)
+        .flat_map(|(baseline, extra)| std::iter::once(baseline).chain(extra))
+    {
         let old = crop(original, rect);
         let new = crop(&fresh, rect);
         if old == new {
@@ -252,16 +255,33 @@ pub(super) fn compare_targets(
     })
 }
 
-fn verification_rect(size: (u32, u32), point: (u32, u32), region: Option<Rect>) -> Result<Rect> {
+const DEFAULT_RADIUS: (u32, u32) = (160, 120);
+// Keep the pixels immediately surrounding the destination even if a caller
+// supplies a single pixel or places the click on the edge of its rectangle.
+const POINTER_MIN_RADIUS: (u32, u32) = (12, 12);
+
+fn verification_rects(
+    size: (u32, u32),
+    point: (u32, u32),
+    region: Option<Rect>,
+    explicit_radius: (u32, u32),
+) -> Result<(Rect, Option<Rect>)> {
     ensure!(
         point.0 < size.0 && point.1 < size.1,
         "Preview point outside the screenshot"
     );
-    let baseline = Rect::around(size, point);
     let Some(extra) = region else {
-        return Ok(baseline);
+        return Ok((Rect::around(size, point, DEFAULT_RADIUS), None));
     };
     let extra = extra.validate(size, point).map_err(anyhow::Error::msg)?;
+    Ok((Rect::around(size, point, explicit_radius), Some(extra)))
+}
+
+fn preview_rect(size: (u32, u32), point: (u32, u32), region: Option<Rect>) -> Result<Rect> {
+    let (baseline, extra) = verification_rects(size, point, region, DEFAULT_RADIUS)?;
+    let Some(extra) = extra else {
+        return Ok(baseline);
+    };
     let x = baseline.x.min(extra.x);
     let y = baseline.y.min(extra.y);
     Ok(Rect {
@@ -274,7 +294,7 @@ fn verification_rect(size: (u32, u32), point: (u32, u32), region: Option<Rect>) 
 
 #[cfg(test)]
 #[test]
-fn tiny_custom_region_cannot_exclude_the_default_target_context() {
+fn tiny_custom_region_keeps_a_clipped_pointer_neighborhood_and_full_preview_context() {
     let region = Rect {
         x: 10,
         y: 10,
@@ -282,8 +302,20 @@ fn tiny_custom_region_cannot_exclude_the_default_target_context() {
         height: 1,
     };
     assert_eq!(
-        verification_rect((400, 300), (10, 10), Some(region)).unwrap(),
-        Rect::around((400, 300), (10, 10)),
+        preview_rect((400, 300), (10, 10), Some(region)).unwrap(),
+        Rect::around((400, 300), (10, 10), DEFAULT_RADIUS),
+    );
+    assert_eq!(
+        verification_rects((400, 300), (10, 10), Some(region), POINTER_MIN_RADIUS).unwrap(),
+        (
+            Rect {
+                x: 0,
+                y: 0,
+                width: 23,
+                height: 23
+            },
+            Some(region)
+        ),
     );
 }
 

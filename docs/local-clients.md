@@ -4,12 +4,24 @@ Both clients launch the Rust executable over stdio. Fixture mode serves a bundle
 
 ## Try the fixture
 
-From the repository root, build the executable and register the client you use. Run the Claude command from the project where you intend to use it.
+From the repository root, build the executable and set its path for this terminal.
 
 ```sh
 cargo build --locked
 desktop_mcp_bin="$(realpath target/debug/linux-desktop-mcp)"
+```
+
+Choose the command for your client. For Claude Code, change into the project where you want to use the fixture before registering it.
+
+**Claude Code**
+
+```sh
 claude mcp add --transport stdio --scope local desktop-fixture -- "$desktop_mcp_bin" --fixture
+```
+
+**Codex**
+
+```sh
 codex mcp add desktop-fixture -- "$desktop_mcp_bin" --fixture
 ```
 
@@ -17,7 +29,7 @@ Run `claude mcp get desktop-fixture` or `codex mcp get desktop-fixture` to inspe
 
 > Use desktop-fixture to check status and take a screenshot. Tell me the button label, frame ID, and image dimensions.
 
-Status should say `disconnected` with source `fixture`. The screenshot should show the **Save** button and return `fixture:test-editor` and 480 × 300 in its metadata. This exercise runs without a display or a model download.
+Status should say `disconnected` with source `fixture`. The screenshot should show the **Save** button and return `fixture:test-editor` and 480 × 300 in its metadata. This exercise runs without a display or a model download. Invalid optional model settings affect requests that need inference. Correct the reported setting and restart the fixture adapter to retry inference.
 
 For a second check, use the [fixture Ollama setup](tool-reference.md#manual-ollama-for-fixtures-and-capture-diagnostics) and ask:
 
@@ -27,15 +39,32 @@ The observation should contain the frame ID, visible text, controls, and uncerta
 
 ## Register the live desktop
 
-Build with the [desktop dependencies](development.md#build-and-test). Use a stable absolute path for registration. Moving or rebuilding the executable without the desktop feature can break an existing registration.
+Open **Sharing → Connect an MCP client** in the running Linux panel. Select the client, copy the displayed command, and run it in your terminal. It includes the executable path, the `--desktop-mcp` argument, and the panel’s `XDG_RUNTIME_DIR`. The client needs that directory to reach the private socket. Copy the command again if the graphical login uses a different runtime directory. After moving a source build, update the registration to its new stable location. After an upgrade, reopen the panel before copying its command.
+
+For a manual registration, use the same path that launched the panel. For a standard source build, run `desktop_mcp_bin="$(realpath target/debug/linux-desktop-mcp)"` from the repository root. For the preview package, run `desktop_mcp_bin=/usr/bin/linux-desktop-mcp`. Then run one of these commands in the same terminal.
+
+**Claude Code** (from the intended project)
 
 ```sh
-cargo build --locked --features desktop
-desktop_mcp_bin="$(realpath target/debug/linux-desktop-mcp)"
-claude mcp add --transport stdio --scope local linux-desktop -- "$desktop_mcp_bin" --desktop-mcp
-codex mcp add linux-desktop -- "$desktop_mcp_bin" --desktop-mcp
-"$desktop_mcp_bin" --desktop-ui
+claude mcp add --env "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:?Open a terminal in your graphical login}" --transport stdio --scope local linux-desktop -- "$desktop_mcp_bin" --desktop-mcp
 ```
+
+**Codex**
+
+```sh
+codex mcp add --env "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:?Open a terminal in your graphical login}" linux-desktop -- "$desktop_mcp_bin" --desktop-mcp
+```
+
+Call `desktop_status` before starting a new grant. The `reason` field identifies what to do next.
+
+| Reason | What to check |
+| --- | --- |
+| `status_only` | Check the registered executable includes the desktop feature and the server arguments include `--desktop-mcp`. Reconnect after correcting registration. |
+| `panel_not_found` | Open the panel in the same graphical login as the client when you want to share. |
+| `panel_connection_refused` | Reopen the panel, then ask for status again. |
+| `sharing_inactive` | The panel answered. Leave sharing off, or choose a display and start a view-only grant from the panel. |
+
+If startup reports that an unexpected file occupies `desktop.sock`, inspect that entry before moving it aside. The panel preserves unexpected files and symlinks.
 
 Use **Open input test window** and follow the [view-only quick start](../README.md#quick-start). In a new X11 grant, **Allow keyboard and pointer control for this session** enables the optional input exercise. On Wayland, the system picker must grant the same display, and the panel needs access to active-seat devices to start a grant. Use the panel's **Local descriptions** page if you choose to set up the optional runtime and model. The client may separately ask for approval to invoke an MCP tool. See the [Linux user guide](user-guide.md) for starting, pausing and ending a grant.
 
