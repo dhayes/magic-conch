@@ -5365,8 +5365,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn changed_target_is_rejected_before_any_pointer_event() {
-        for stage in [0, 1] {
+    async fn coordinate_click_checks_its_region_before_and_after_pointer_motion() {
+        let control = crate::verification::Region {
+            x: 20,
+            y: 41,
+            width: 60,
+            height: 18,
+        };
+        for (region, change, first_changed_capture, expected) in [
+            (None, None, 0, "sent"),
+            (None, Some((10, 50)), 0, "rejected_before_dispatch"),
+            (Some(control), Some((10, 50)), 0, "sent"),
+            (Some(control), Some((10, 50)), 1, "sent"),
+            // Inside the enclosing bounds but outside both guarded rectangles.
+            (Some(control), Some((26, 39)), 0, "sent"),
+            (Some(control), Some((26, 39)), 1, "sent"),
+            (Some(control), Some((26, 47)), 0, "rejected_before_dispatch"),
+            (Some(control), Some((26, 47)), 1, "not_activated"),
+            (Some(control), Some((50, 39)), 1, "not_activated"),
+        ] {
             let (controller, session_id) = open_test_session();
             let state = controller.state.lock().unwrap();
             let lease = Lease {
@@ -5377,24 +5394,25 @@ mod tests {
             drop(state);
             let app = SimulatedApp::default();
             let (_peer, mut socket) = UnixStream::pair().unwrap();
-            let (info, mut png) = test_capture().unwrap();
+            let (info, original_png) = test_capture().unwrap();
             let captures = std::cell::Cell::new(0);
             controller.state.lock().unwrap().input_pace = InputPace::Natural;
-            if stage > 0 {
-                let mut image = image::load_from_memory(&png).unwrap().to_rgb8();
-                image.put_pixel(50, 50, image::Rgb([0, 0, 0]));
+            let mut changed_png = original_png.clone();
+            if let Some((x, y)) = change {
+                let mut image = image::load_from_memory(&original_png).unwrap().to_rgb8();
+                image.put_pixel(x, y, image::Rgb([0, 0, 0]));
                 let mut encoded = std::io::Cursor::new(Vec::new());
                 image
                     .write_to(&mut encoded, image::ImageFormat::Png)
                     .unwrap();
-                png = encoded.into_inner();
+                changed_png = encoded.into_inner();
             }
             let click = Action::Click(crate::input::Point {
                 session_id,
                 frame_id: "before-dialog".into(),
                 x: 50,
                 y: 50,
-                verification_region: None,
+                verification_region: region,
             });
             let result = controller
                 .input_action(
@@ -5409,7 +5427,12 @@ mod tests {
                     || {
                         let n = captures.get();
                         captures.set(n + 1);
-                        std::future::ready(Ok((info.clone(), png.clone())))
+                        let frame = if n >= first_changed_capture {
+                            &changed_png
+                        } else {
+                            &original_png
+                        };
+                        std::future::ready(Ok((info.clone(), frame.clone())))
                     },
                     lease,
                     &mut socket,
@@ -5418,20 +5441,42 @@ mod tests {
                 .await
                 .structured_content
                 .unwrap();
-            if stage == 1 {
-                assert_eq!(result["status"], "rejected_before_dispatch");
+            assert_eq!(result["status"], expected, "{result}");
+            if expected == "rejected_before_dispatch" {
                 assert!(
                     result["message"]
                         .as_str()
                         .unwrap()
                         .contains("Target area changed")
                 );
-                assert_eq!(*app.counter.lock().unwrap(), 0);
-            } else {
-                assert_eq!(result["status"], "sent");
-                assert_eq!(*app.counter.lock().unwrap(), 1);
+            } else if expected == "not_activated" {
+                assert_eq!(result["input_dispatch"], "not_dispatched");
+                assert_eq!(result["pointer_motion"], "dispatched");
             }
-            assert_eq!(captures.get(), if stage == 1 { 1 } else { 2 });
+            let expected_clicks = usize::from(expected == "sent");
+            assert_eq!(*app.counter.lock().unwrap(), expected_clicks);
+            let events = app.events.lock().unwrap();
+            let presses = events
+                .iter()
+                .filter(|event| {
+                    matches!(
+                        event,
+                        crate::input::Event::Button(PointerButton::Left, true)
+                    )
+                })
+                .count();
+            assert_eq!(presses, expected_clicks);
+            if expected == "rejected_before_dispatch" {
+                assert!(events.is_empty());
+            }
+            assert_eq!(
+                captures.get(),
+                if expected == "rejected_before_dispatch" {
+                    1
+                } else {
+                    2
+                }
+            );
             assert!(controller.state.lock().unwrap().last_screenshot.is_none());
         }
     }
