@@ -70,9 +70,9 @@ class CandidateBoxes(unittest.TestCase):
             self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
             self.assertEqual(image.getpixel((1, 0)), (0, 255, 0))
 
-            Image.new("I;16", (2, 1), 30000).save(path, transparency=30000)
+            color_key = bench.ROOT / "fixtures/ocr/grayscale16-key.png"
             with self.assertRaisesRegex(ValueError, "8-bit PNG"):
-                PP["load_local_png"](path, [("both", (0, 0, 2, 1))])
+                PP["load_local_png"](color_key, [("both", (0, 0, 2, 1))])
 
             first = Image.new("RGB", (4, 4), "red")
             second = Image.new("RGB", (4, 4), "blue")

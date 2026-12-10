@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/grounding.yml
       - fixtures/screenshots/**
+      - fixtures/ocr/**
       - fixtures/test-editor.png
       - scripts/benchmark-grounding.py
       - scripts/test_benchmark_grounding.py
@@ -15,6 +16,7 @@ on:
     paths:
       - .github/workflows/grounding.yml
       - fixtures/screenshots/**
+      - fixtures/ocr/**
       - fixtures/test-editor.png
       - scripts/benchmark-grounding.py
       - scripts/test_benchmark_grounding.py

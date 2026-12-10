@@ -75,12 +75,9 @@ class PixelRegionTests(unittest.TestCase):
                 MODULE["normalized_visible_png"](path)
 
     def test_unsupported_16_bit_color_key_is_rejected_before_ocr(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "grayscale16.png"
-            source = Image.new("I;16", (20, 20), 30_000)
-            source.save(path, transparency=30_000)
-            with self.assertRaisesRegex(ValueError, "8-bit PNG"):
-                MODULE["normalized_visible_png"](path)
+        path = Path(__file__).resolve().parents[1] / "fixtures/ocr/grayscale16-key.png"
+        with self.assertRaisesRegex(ValueError, "8-bit PNG"):
+            MODULE["normalized_visible_png"](path)
 
     def test_one_file_mode_uses_exclusive_bounds_and_withholds_control_state(self):
         with tempfile.TemporaryDirectory() as tmp:
