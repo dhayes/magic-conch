@@ -1082,14 +1082,23 @@ impl Controller {
                     .map(|v| &v["control_state"])
                     != Some(&json!("user_active"))
                 {
+                    // Mark ready replies so the benchmark can distinguish a zero wait
+                    // from an uninstrumented panel or an incomplete trace.
+                    drop(diagnostics::Span::begin("control already available"));
                     return bridge::write(socket, &status).await;
                 }
-                tokio::select! {
-                    biased;
-                    _ = socket.read_u8() => return Ok(()),
-                    _ = session.changed() => return bridge::write(socket, &tool_error("Sharing session ended")).await,
-                    _ = &mut deadline => return bridge::write(socket, &self.status()).await,
-                    _ = revision.changed() => (),
+                let reply = {
+                    let _wait = diagnostics::Span::begin("local control handoff wait");
+                    tokio::select! {
+                        biased;
+                        _ = socket.read_u8() => return Ok(()),
+                        _ = session.changed() => Some(tool_error("Sharing session ended")),
+                        _ = &mut deadline => Some(self.status()),
+                        _ = revision.changed() => None,
+                    }
+                };
+                if let Some(reply) = reply {
+                    return bridge::write(socket, &reply).await;
                 }
             }
         }

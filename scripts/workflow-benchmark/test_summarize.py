@@ -1,0 +1,40 @@
+import unittest
+
+from summarize import recovery_timing
+
+
+def call(tool, start_ms, end_ms):
+    return {"tool": tool, "start_ns": start_ms * 1_000_000, "end_ns": end_ms * 1_000_000}
+
+
+def stage(request, label, start_ms, end_ms):
+    return {"request": request, "label": label, "end_us": end_ms * 1000,
+            "duration_us": (end_ms - start_ms) * 1000}
+
+
+class RecoveryTimingTests(unittest.TestCase):
+    def test_overlapping_calls_and_handoff_intervals(self):
+        rows = [call("screenshot", 100, 230), call("wait_for_control", 210, 600),
+                call("wait_for_control", 220, 550), call("inspect_window", 800, 900)]
+        spans = [stage(2, "local control handoff wait", 250, 580),
+                 stage(3, "local control handoff wait", 230, 475)]
+        self.assertEqual(recovery_timing(rows, spans),
+                         {"call_seconds": 0.6, "between_calls_seconds": 0.2,
+                          "handoff_wait_seconds": 0.35})
+
+    def test_ready_missing_and_unrelated_traces(self):
+        rows = [call("wait_for_control", 100, 120)]
+        ready = stage(4, "control already available", 105, 105)
+        self.assertEqual(recovery_timing(rows, [ready])["handoff_wait_seconds"], 0)
+        unrelated = stage(3, "local control handoff wait", 50, 90)
+        self.assertIsNone(recovery_timing(rows, [unrelated])["handoff_wait_seconds"])
+        self.assertIsNone(recovery_timing(rows + [call("wait_for_control", 200, 220)],
+                                          [ready])["handoff_wait_seconds"])
+
+    def test_no_calls(self):
+        self.assertEqual(recovery_timing([], []),
+                         {"call_seconds": 0, "between_calls_seconds": 0, "handoff_wait_seconds": 0})
+
+
+if __name__ == "__main__":
+    unittest.main()
