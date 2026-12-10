@@ -429,34 +429,53 @@ async fn native_firefox_selection_survives_copy_and_paste_over_stdio() -> Result
         )
         .await?;
 
-    let (frame, _) = adapter.wait_for_color(AFTER_PASSAGE).await?;
-    let first = frame
-        .bounds(FIRST_LINE)
-        .context("The first line is outside the viewport after scrolling")?;
-    let last = frame
-        .bounds(LAST_LINE)
-        .context("The last line is outside the viewport after scrolling")?;
-    assert!(
-        frame.bounds(HIGHLIGHT).is_none(),
-        "The passage should start unselected"
-    );
-    let start = (first.x, center(first).1);
-    let end = (last.x + last.width - 1, center(last).1);
-    let result = adapter
-        .input(
-            &frame,
-            "drag",
-            json!({
-                "start":{"x":start.0,"y":start.1}, "end":{"x":end.0,"y":end.1}
-            }),
-        )
-        .await?;
+    let mut retries = 2;
+    let (result, selected_height) = loop {
+        let (frame, _) = adapter.wait_for_color(AFTER_PASSAGE).await?;
+        let first = frame
+            .bounds(FIRST_LINE)
+            .context("The first line is outside the viewport after scrolling")?;
+        let last = frame
+            .bounds(LAST_LINE)
+            .context("The last line is outside the viewport after scrolling")?;
+        assert!(
+            frame.bounds(HIGHLIGHT).is_none(),
+            "The passage should start unselected"
+        );
+        let start = (first.x, center(first).1);
+        let end = (last.x + last.width - 1, center(last).1);
+        let result = adapter
+            .input_reply(
+                &frame,
+                "drag",
+                json!({
+                    "start":{"x":start.0,"y":start.1}, "end":{"x":end.0,"y":end.1}
+                }),
+            )
+            .await?;
+        if result["status"] == "sent" {
+            break (result, end.1 - start.1);
+        }
+        // Seeing the passage does not guarantee Firefox has finished painting after the scroll.
+        // Reobserve both endpoints only if verification rejected before any pointer input.
+        ensure!(
+            retries > 0
+                && result["status"] == "rejected_before_dispatch"
+                && result["input_dispatch"] == "not_dispatched"
+                && result["pointer_motion"] == "not_dispatched"
+                && result["drag_motion"] == "not_dispatched"
+                && result["drag_release"] == "not_dispatched"
+                && result["recovery_frame"].is_object(),
+            "Could not select the passage: {result}"
+        );
+        retries -= 1;
+    };
     assert_eq!(result["input_dispatch"], "dispatched", "{result}");
     assert_eq!(result["drag_end_verified"], true, "{result}");
     assert_eq!(result["drag_release"], "dispatched", "{result}");
     let (_, highlight) = adapter.wait_for_color(HIGHLIGHT).await?;
     assert!(
-        highlight.height > end.1 - start.1,
+        highlight.height > selected_height,
         "The selection should span all three lines"
     );
     adapter.shortcut(&["ctrl"], "c").await?;
