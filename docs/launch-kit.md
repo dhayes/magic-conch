@@ -14,17 +14,17 @@ A trusted MCP client running under your graphical login can receive screenshots,
 
 Wayland and macOS are separate development paths. Windows and hosted MCP are outside the scope of this preview.
 
-[Quick start](https://github.com/dhayes/linux-desktop-mcp/blob/v0.1.0-alpha.1/README.md#quick-start) · [Security and privacy](https://github.com/dhayes/linux-desktop-mcp/blob/v0.1.0-alpha.1/docs/security-privacy.md) · [Report preview feedback](https://github.com/dhayes/linux-desktop-mcp/issues/new/choose)
+[Quick start](https://github.com/dhayes/magic-conch#quick-start) · [Security and privacy](https://github.com/dhayes/magic-conch/blob/main/docs/security-privacy.md) · [Report preview feedback](https://github.com/dhayes/magic-conch/issues/new/choose)
 
 ## Initial announcement
 
 I’m opening a small developer preview of Linux Desktop MCP. It gives a local Claude Code or Codex session a screenshot of one display that you choose in a GTK panel. It starts view-only. If you want to try input, grant it for a session and use the built-in counter and text field.
 
-I’m looking for first-run feedback from people using Ubuntu 24.04 on amd64 with Xorg. The most useful report is where you got stuck between building from source, starting the panel and getting the first screenshot. The test runs with local descriptions off. [Project and quick start](https://github.com/dhayes/linux-desktop-mcp)
+I’m looking for first-run feedback from people using Ubuntu 24.04 on amd64 with Xorg. The most useful report is where you got stuck between building from source, starting the panel and getting the first screenshot. The test runs with local descriptions off. [Project and quick start](https://github.com/dhayes/magic-conch)
 
 ## Short social post
 
-Linux Desktop MCP developer preview for Ubuntu 24.04 amd64 on Xorg. Share one display with Claude Code or Codex, then try a click in the scratch window with optional input enabled. Build from source and share your first-run feedback. [Quick start](https://github.com/dhayes/linux-desktop-mcp#quick-start)
+Linux Desktop MCP developer preview for Ubuntu 24.04 amd64 on Xorg. Share one display with Claude Code or Codex, then try a click in the scratch window with optional input enabled. Build from source and share your first-run feedback. [Quick start](https://github.com/dhayes/magic-conch#quick-start)
 
 ## Technical introduction
 
@@ -42,7 +42,7 @@ Linux Desktop MCP developer preview for Ubuntu 24.04 Xorg
 
 I’ve been working on a local MCP server that lets a client see one display selected in a GTK panel. It can take a screenshot, use X11 accessibility to read supported controls, and click or type if you grant input for that session. The panel has a built-in test window to try it on.
 
-The preview target is Ubuntu 24.04 amd64 with Xorg. Build from source and try the view-only quick start with Claude Code or Codex. If you try it, I’d like to know whether you got a screenshot on the first run and whether you could tell when the client could see the screen or send input. Please report your session type and client version. Use the project’s issue forms for concrete setup or behavior reports. [Repository](https://github.com/dhayes/linux-desktop-mcp)
+The preview target is Ubuntu 24.04 amd64 with Xorg. Build from source and try the view-only quick start with Claude Code or Codex. If you try it, I’d like to know whether you got a screenshot on the first run and whether you could tell when the client could see the screen or send input. Please report your session type and client version. Use the project’s issue forms for concrete setup or behavior reports. [Repository](https://github.com/dhayes/magic-conch)
 
 ## Show HN preparation
 

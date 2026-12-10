@@ -4,7 +4,7 @@ Use the [development guide](docs/development.md) to build and test Linux Desktop
 
 ## Reporting an issue
 
-Use the [GitHub issue forms](https://github.com/dhayes/linux-desktop-mcp/issues/new/choose) for ordinary bugs and preview feedback. Include the exact build version, OS, architecture, graphical session type, desktop environment and MCP client version. Add the sharing mode, the steps you took and the behavior you expected. A command-line reproduction or a minimal sample helps when it uses only synthetic content.
+Use the [GitHub issue forms](https://github.com/dhayes/magic-conch/issues/new/choose) for ordinary bugs and preview feedback. Include the exact build version, OS, architecture, graphical session type, desktop environment and MCP client version. Add the sharing mode, the steps you took and the behavior you expected. A command-line reproduction or a minimal sample helps when it uses only synthetic content.
 
 Review every attachment and log for screen text, filesystem paths, session IDs, account details and secrets before posting. For a suspected vulnerability or inappropriate data exposure, follow the [security reporting policy](SECURITY.md).
 

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Try the exercise on a scratch display. Share only synthetic content in this public report. Use the [security policy](https://github.com/dhayes/linux-desktop-mcp/security/policy) for sensitive findings.
+        Try the exercise on a scratch display. Share only synthetic content in this public report. Use the [security policy](https://github.com/dhayes/magic-conch/security/policy) for sensitive findings.
   - type: input
     id: setup
     attributes:
