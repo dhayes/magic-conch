@@ -32,7 +32,7 @@ xcrun --sdk macosx swiftc -parse-as-library -warnings-as-errors \
 "$test_dir/panel-reply-writer-tests"
 
 xcrun --sdk macosx swiftc -parse-as-library -warnings-as-errors \
-    macos/PanelState.swift macos/KeyboardTakeover.swift macos/PointerActivity.swift macos/KeyboardControl.swift \
+    macos/PanelState.swift macos/KeyboardTakeover.swift macos/PointerActivity.swift macos/KeyboardControl.swift macos/PointerControl.swift \
     macos/PanelReply.swift macos/WindowInspection.swift macos/tests/WindowInspectionTests.swift \
     -o "$test_dir/window-inspection-tests"
 "$test_dir/window-inspection-tests"
