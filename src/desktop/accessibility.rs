@@ -355,7 +355,7 @@ struct Tree {
     application: String,
 }
 
-#[derive(serde::Serialize, zbus::zvariant::Type)]
+#[derive(Clone, serde::Serialize, zbus::zvariant::Type)]
 struct CollectionRule {
     states: Vec<i32>,
     state_match: i32,

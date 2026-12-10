@@ -10,7 +10,18 @@ use serde_json::json;
 use tokio::net::UnixStream;
 
 use super::{Controller, Session, bridge};
+use crate::input::KeyboardFocus;
 use crate::observation::{ControlQuery, ControlState};
+
+pub(crate) enum KeyboardFocusCheck {
+    Matched(KeyboardFocus),
+    Miss,
+    Mismatch {
+        window_id: u32,
+        app: Option<String>,
+        reason: &'static str,
+    },
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -56,6 +67,7 @@ impl Controller {
         session_id: &str,
         window: &WindowMatch,
         control: Option<&ControlQuery>,
+        report_mismatch: bool,
     ) -> Result<()> {
         let Some((session, mut lease)) = self.observe() else {
             return bridge::write(socket, &unavailable("not_sharing")).await;
@@ -70,7 +82,14 @@ impl Controller {
                 socket,
                 async {
                     Ok(self
-                        .focus_context(&session, session_id, generation, window, control)
+                        .focus_context(
+                            &session,
+                            session_id,
+                            generation,
+                            window,
+                            control,
+                            report_mismatch,
+                        )
                         .await)
                 },
                 async {
@@ -88,6 +107,7 @@ impl Controller {
         generation: u64,
         window: &WindowMatch,
         control: Option<&ControlQuery>,
+        report_mismatch: bool,
     ) -> CallToolResult {
         if window.validate().is_err() {
             return unavailable("invalid_window_match");
@@ -119,9 +139,9 @@ impl Controller {
         };
 
         let observed_at = Instant::now();
-        let focus = sharing.match_keyboard_focus(window).await;
+        let focus = sharing.match_keyboard_focus(window, report_mismatch).await;
         let focus = match (focus, control) {
-            (Ok(Some(focus)), Some(control)) => {
+            (Ok(KeyboardFocusCheck::Matched(focus)), Some(control)) => {
                 let Ok((scope, matches)) =
                     Self::lookup_accessible_matches(sharing, control, false).await
                 else {
@@ -140,9 +160,14 @@ impl Controller {
                     }
                 }
                 sharing
-                    .match_keyboard_focus(window)
+                    .match_keyboard_focus(window, false)
                     .await
-                    .map(|latest| latest.filter(|latest| *latest == focus))
+                    .map(|latest| match latest {
+                        KeyboardFocusCheck::Matched(latest) if latest == focus => {
+                            KeyboardFocusCheck::Matched(latest)
+                        }
+                        _ => KeyboardFocusCheck::Miss,
+                    })
             }
             (focus, _) => focus,
         };
@@ -155,11 +180,18 @@ impl Controller {
             return unavailable("session_changed");
         }
         match focus {
-            Ok(Some(focus)) => CallToolResult::structured(json!({
+            Ok(KeyboardFocusCheck::Matched(focus)) => CallToolResult::structured(json!({
                 "status":"ok",
                 "keyboard_frame_id":state.remember_keyboard_focus(focus, observed_at, None),
             })),
-            Ok(None) => CallToolResult::structured(json!({"status":"miss"})),
+            Ok(KeyboardFocusCheck::Miss) => CallToolResult::structured(json!({"status":"miss"})),
+            Ok(KeyboardFocusCheck::Mismatch {
+                window_id,
+                app,
+                reason,
+            }) => CallToolResult::structured(json!({
+                "status":"miss", "managed_window_id":window_id, "observed_app":app, "reason_code":reason,
+            })),
             Err(_) => unavailable("native_focus_unavailable"),
         }
     }

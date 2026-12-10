@@ -1,6 +1,96 @@
 use super::*;
 use crate::desktop::accessibility::enable_desktop;
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox, Xvfb, a private D-Bus session and a built desktop MCP executable"]
+async fn dense_document_prioritizes_main_content_over_sidebar() -> Result<()> {
+    let runtime = private_browser_runtime()?;
+    enable_desktop().await.map_err(anyhow::Error::msg)?;
+    let mut sidebar = "<button aria-label='Sidebar option'></button>".repeat(8);
+    for _ in 0..2 {
+        sidebar = format!("<div role='group'>{sidebar}</div>").repeat(8);
+    }
+    let mut main = r##"<main><h1>Discussions</h1>
+        <article><h2><a href="#first">First discussion result</a></h2></article>
+        <article><h2><a href="#second">Second discussion result</a></h2></article>
+        <label>Filter discussions<input></label></main>"##
+        .to_owned();
+    for _ in 0..8 {
+        main = format!("<div role='group'>{main}</div>");
+    }
+    let page = format!(
+        "<!doctype html><title>Dense document fixture</title>
+        <style>body{{display:grid;grid-template-columns:260px 1fr;gap:40px}}
+        aside{{height:75vh;overflow:auto}} aside div{{font-size:0;line-height:0}}
+        aside button{{width:25px;height:7px;padding:0;vertical-align:top}}
+        </style><aside>{sidebar}</aside>{main}"
+    );
+    let fixture = Router::new().route("/", get(move || async move { Html(page) }));
+    let mut firefox =
+        FirefoxFixture::start(&runtime, fixture, "Dense document fixture", true).await?;
+    let screen = &firefox.x11.setup().roots[firefox.screen];
+    let sharing = Sharing::open_virtual(
+        Geometry {
+            x: 0,
+            y: 0,
+            width: i32::from(screen.width_in_pixels),
+            height: i32::from(screen.height_in_pixels),
+        },
+        true,
+    )
+    .await?;
+    let (controller, lease) = share_browser_fixture(Arc::new(sharing))?;
+    controller.activity(lease.generation, "idle");
+    let mut client = Adapter::start().await?;
+    let document = timeout(WAIT, async {
+        loop {
+            let reply = client
+                .tool_reply("inspect_window", json!({"document_only":true}))
+                .await?;
+            let result = &reply["structuredContent"];
+            if result["status"] == "ok"
+                && result["nodes"]
+                    .as_array()
+                    .is_some_and(|nodes| !nodes.is_empty())
+            {
+                break Ok::<_, anyhow::Error>(result.clone());
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .context("The dense document never published visible controls")??;
+    let nodes = document["nodes"]
+        .as_array()
+        .context("missing document controls")?;
+    assert_eq!(document["traversal"]["node_limit"], 4096);
+    eprintln!("Dense document traversal: {}", document["traversal"]);
+    for name in [
+        "First discussion result",
+        "Second discussion result",
+        "Filter discussions",
+    ] {
+        assert!(
+            nodes
+                .iter()
+                .any(|node| node["name"] == name && node["ref"].is_string()),
+            "missing {name}: {document}"
+        );
+    }
+    let vertical = |name| {
+        nodes
+            .iter()
+            .find(|node| node["name"] == name)
+            .and_then(|node| node["bounds"]["y"].as_u64())
+            .unwrap()
+    };
+    assert!(vertical("First discussion result") < vertical("Second discussion result"));
+    assert_eq!(document["coverage"], "partial", "{document}");
+    client.finish().await?;
+    firefox.browser.kill().await?;
+    Ok(())
+}
+
 // A role-filtered Collection may omit a foreign plug. The ownership scan
 // must inspect the host's children whenever the host can expose a match.
 async fn check_embedded_provider_boundary() -> Result<()> {

@@ -23,6 +23,8 @@ use crate::{
 const MAX_REQUESTS: usize = 1024;
 const MAX_STEPS: usize = 22;
 const WAIT_LIMIT: Duration = Duration::from_secs(8);
+const SWITCH_WAIT_LIMIT: Duration = Duration::from_millis(900);
+const SWITCH_MISMATCH_GRACE: Duration = Duration::from_millis(450);
 const MAX_WAIT_FOR_MS: u64 = 20_000;
 const REDRAW_DELAY: Duration = Duration::from_millis(180);
 
@@ -72,6 +74,14 @@ enum Observation {
     Actionable,
 }
 
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum WaitMode {
+    Ready,
+    /// Switch to a window already open. Stop early if a different window stays focused.
+    Switch,
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Step {
@@ -81,7 +91,10 @@ enum Step {
         /// Also wait for one enabled control with this exact name and optional role in that window. Requires supports_workflow_control_wait.
         #[serde(skip_serializing_if = "Option::is_none")]
         control: Option<ControlQuery>,
-        /// Wait limit in milliseconds, default 8000. Returns as soon as the condition is verified.
+        /// Use switch for an already-open window when supports_workflow_switch_wait is true. Omit for launches, navigation or dialogs that are still opening.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mode: Option<WaitMode>,
+        /// Wait limit in milliseconds. Defaults to 8000, or 900 in switch mode.
         #[schemars(range(min = 1, max = MAX_WAIT_FOR_MS))]
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<u64>,
@@ -372,6 +385,7 @@ impl Workflow {
                     window,
                     control,
                     timeout_ms,
+                    ..
                 } => {
                     window.validate()?;
                     if let Some(control) = control {
@@ -575,6 +589,23 @@ impl WorkflowClient {
                 "Wait for the window and observe its controls before sending later steps.",
             );
         }
+        if status["supports_workflow_switch_wait"] != true
+            && workflow.steps.iter().any(|step| {
+                matches!(
+                    step,
+                    Step::Wait {
+                        mode: Some(WaitMode::Switch),
+                        ..
+                    }
+                )
+            })
+        {
+            return input_rejection(
+                "unsupported",
+                "This panel does not support fast window switches.",
+                "Omit the wait mode or update the panel before sending the steps.",
+            );
+        }
         let key = key.map(str::to_owned);
         let mut receipt = json!({"status":"in_progress","session_id":session_id,"steps":[]});
         if let Some(key) = &key {
@@ -614,12 +645,26 @@ impl WorkflowClient {
             if let Step::Wait {
                 window: next,
                 control,
+                mode,
                 timeout_ms,
             } = step
             {
-                let timeout = timeout_ms.map_or(WAIT_LIMIT, Duration::from_millis);
-                let ready =
-                    wait_for_window(session_id, &next, control.as_ref(), timeout, &cancel).await;
+                let switch = mode == Some(WaitMode::Switch);
+                let default = if switch {
+                    SWITCH_WAIT_LIMIT
+                } else {
+                    WAIT_LIMIT
+                };
+                let timeout = timeout_ms.map_or(default, Duration::from_millis);
+                let ready = wait_for_window(
+                    session_id,
+                    &next,
+                    control.as_ref(),
+                    timeout,
+                    switch,
+                    &cancel,
+                )
+                .await;
                 append(&mut receipt, index, "wait", &ready, started);
                 self.record(key.as_deref(), &receipt);
                 if ready["status"] != "ok" {
@@ -636,7 +681,7 @@ impl WorkflowClient {
             let evidence = if previous.is_some() {
                 previous
             } else if let Some(window) = window.as_ref().filter(|_| step.needs_window()) {
-                let current = focus_context(session_id, window, None, &cancel).await;
+                let current = focus_context(session_id, window, None, false, &cancel).await;
                 let Some(frame) = current["keyboard_frame_id"]
                     .as_str()
                     .filter(|_| current["status"] == "ok")
@@ -710,7 +755,7 @@ impl WorkflowClient {
         if !stopped && let Some(window) = wait_for {
             let timeout = wait_for_timeout_ms.map_or(WAIT_LIMIT, Duration::from_millis);
             let started = Instant::now();
-            let pending = wait_for_window(session_id, &window, None, timeout, &cancel).await;
+            let pending = wait_for_window(session_id, &window, None, timeout, false, &cancel).await;
             if pending["status"] == "ok" {
                 previous_focus = focus_token(&pending);
                 receipt["wait_for"] = json!({"status":"ok"});
@@ -872,6 +917,7 @@ fn append(receipt: &mut Value, index: usize, op: &str, fields: &Value, started: 
         "reason",
         "message",
         "reason_code",
+        "observed_app",
         "next_action",
         "input_dispatch",
         "pointer_motion",
@@ -936,12 +982,13 @@ async fn focus_context(
     session_id: &str,
     window: &WindowMatch,
     control: Option<&ControlQuery>,
+    report_mismatch: bool,
     cancel: &CancellationToken,
 ) -> Value {
     tokio::select! {
         biased;
         _ = cancel.cancelled() => json!({"status":"cancelled","reason":"Sequence cancelled."}),
-        result = super::call(Request::FocusContext { session_id:session_id.to_owned(), window:window.clone(), control:control.cloned() }) =>
+        result = super::call(Request::FocusContext { session_id:session_id.to_owned(), window:window.clone(), control:control.cloned(), report_mismatch:report_mismatch.then_some(true) }) =>
             result.ok().and_then(|result| result.structured_content)
                   .unwrap_or_else(|| json!({"status":"unavailable","reason":"Could not check the focused window."})),
     }
@@ -952,10 +999,11 @@ async fn wait_for_window(
     window: &WindowMatch,
     control: Option<&ControlQuery>,
     timeout: Duration,
+    switch: bool,
     cancel: &CancellationToken,
 ) -> Value {
-    let mut result = poll_for_window(timeout, cancel, || {
-        focus_context(session_id, window, control, cancel)
+    let mut result = poll_for_window(timeout, switch, cancel, || {
+        focus_context(session_id, window, control, switch, cancel)
     })
     .await;
     if control.is_some() && result["status"] == "timed_out" {
@@ -968,6 +1016,7 @@ async fn wait_for_window(
 
 async fn poll_for_window<F: Future<Output = Value>>(
     timeout: Duration,
+    switch: bool,
     cancel: &CancellationToken,
     mut check_focus: impl FnMut() -> F,
 ) -> Value {
@@ -975,10 +1024,24 @@ async fn poll_for_window<F: Future<Output = Value>>(
         biased;
         _ = cancel.cancelled() => json!({"status":"cancelled","reason":"Sequence cancelled while waiting for the window."}),
         result = tokio::time::timeout(timeout, async {
+            let mut mismatch = None;
             loop {
-                let current = check_focus().await;
+                let mut current = check_focus().await;
                 if current["status"] != "miss" {
                     return current;
+                }
+                if switch && let Some(id) = current["managed_window_id"].as_u64() {
+                    let (_, started) = mismatch.filter(|(previous, _)| *previous == id)
+                        .unwrap_or((id, Instant::now()));
+                    if started.elapsed() >= SWITCH_MISMATCH_GRACE {
+                        current.as_object_mut().expect("focus reply").remove("managed_window_id");
+                        current["status"] = json!("window_mismatch");
+                        current["reason"] = json!("The focused window stayed different from the requested app or title. Check the observed app before continuing.");
+                        return current;
+                    }
+                    mismatch = Some((id, started));
+                } else {
+                    mismatch = None;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
@@ -1060,6 +1123,7 @@ async fn observe_at_end(
             "control_enabled":status["control_enabled"],
             "supports_workflow_v1":status["supports_workflow_v1"],
             "supports_workflow_control_wait":status["supports_workflow_control_wait"] == true,
+            "supports_workflow_switch_wait":status["supports_workflow_switch_wait"] == true,
             "supports_window_inspection":status["supports_window_inspection"],
             "supports_document_inspection":status["supports_document_inspection"],
             "supports_status_match":status["supports_status_match"],
@@ -1220,7 +1284,7 @@ mod tests {
             ),
         ] {
             let start = tokio::time::Instant::now();
-            let reply = poll_for_window(limit, &cancel, || {
+            let reply = poll_for_window(limit, false, &cancel, || {
                 std::future::ready(if start.elapsed() >= appears {
                     json!({"status":"ok","keyboard_frame_id":"current-focus"})
                 } else {
@@ -1237,11 +1301,37 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn switch_reports_stable_title_mismatch_before_a_long_deadline() {
+        let cancel = CancellationToken::new();
+        let limit = Duration::from_millis(3500);
+        for settles in [Some(Duration::from_millis(300)), None] {
+            let start = Instant::now();
+            let result = poll_for_window(limit, true, &cancel, || {
+                std::future::ready(if settles.is_some_and(|delay| start.elapsed() >= delay) {
+                    json!({"status":"ok","keyboard_frame_id":"matched"})
+                } else {
+                    json!({"status":"miss","managed_window_id":12,"observed_app":"Editor","reason_code":"title_mismatch"})
+                })
+            }).await;
+            if settles.is_some() {
+                assert_eq!(result["status"], "ok");
+            } else {
+                assert_eq!(result["status"], "window_mismatch");
+                assert_eq!(result["reason_code"], "title_mismatch");
+                assert_eq!(result["observed_app"], "Editor");
+                assert!(result.get("keyboard_frame_id").is_none());
+                assert!(result.get("managed_window_id").is_none());
+                assert_eq!(start.elapsed(), Duration::from_millis(500));
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn longer_window_wait_ends_on_cancellation_or_a_lost_grant() {
         let start = tokio::time::Instant::now();
         let limit = Duration::from_millis(MAX_WAIT_FOR_MS);
         let cancel = CancellationToken::new();
-        let lost = poll_for_window(limit, &cancel, || {
+        let lost = poll_for_window(limit, false, &cancel, || {
             std::future::ready(json!({"status":"unavailable","reason":"session_changed"}))
         })
         .await;
@@ -1249,7 +1339,7 @@ mod tests {
         assert_eq!(start.elapsed(), Duration::ZERO);
 
         let (reply, ()) = tokio::join!(
-            poll_for_window(limit, &cancel, std::future::pending),
+            poll_for_window(limit, false, &cancel, std::future::pending),
             async {
                 tokio::time::sleep(Duration::from_millis(25)).await;
                 cancel.cancel();
