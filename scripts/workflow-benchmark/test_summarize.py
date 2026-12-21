@@ -1,6 +1,6 @@
 import unittest
 
-from summarize import recovery_timing
+from summarize import attribute_stages, recovery_timing
 
 
 def call(tool, start_ms, end_ms):
@@ -13,6 +13,18 @@ def stage(request, label, start_ms, end_ms):
 
 
 class RecoveryTimingTests(unittest.TestCase):
+    def test_attribution_partitions_requests_without_counting_overlaps_twice(self):
+        outer = call("long_call", 10, 100)
+        inner = call("nested_call", 40, 80)
+        known = [stage(1, "request", 20, 90), stage(1, "child", 50, 60)]
+        ambiguous = stage(2, "unknown owner", 50, 70)
+        outside = stage(3, "partly outside", 0, 15)
+        for rows in ([outer, inner], [inner, outer]):
+            by_call, unassigned = attribute_stages(rows, [*known, ambiguous, outside])
+            self.assertEqual(by_call[rows.index(outer)], known)
+            self.assertEqual(by_call[rows.index(inner)], [])
+            self.assertEqual(unassigned, [ambiguous, outside])
+
     def test_overlapping_calls_and_handoff_intervals(self):
         rows = [call("screenshot", 100, 230), call("wait_for_control", 210, 600),
                 call("wait_for_control", 220, 550), call("inspect_window", 800, 900)]
