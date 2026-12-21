@@ -829,7 +829,12 @@ async fn inspect_inner(
     if let Some(reference) = within {
         let (_, bounds) = window.resolve(reference).await?;
         ancestor_bounds = bounds;
-        if !pending.enqueue(root, vec![reference.node.clone()], &reference.ancestors, None) {
+        if !pending.enqueue(
+            root,
+            vec![reference.node.clone()],
+            &reference.ancestors,
+            None,
+        ) {
             partial = Some("traversal_limit");
         }
     } else {
