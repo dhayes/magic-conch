@@ -158,6 +158,32 @@ def scan_ocr(image, query, match_mode, predict, boxes=None):
     return {"status": "ok", "matches": lines if match_mode == "line" else words}
 
 
+def scan_crops(wire, request, directory):
+    """One model load per request. Each supplied PNG is an independent crop."""
+    from PIL import Image
+
+    sizes = request["crop_sizes"]
+    if not 1 <= len(sizes) <= 8 or any(size <= 0 for size in sizes) or sum(sizes) > 32 * 1024 * 1024:
+        raise ValueError("invalid crop count or size")
+    if not request["direct"] and len(sizes) != 1:
+        raise ValueError("a full text search accepts a single image")
+    results = []
+    remaining = 10_000_000
+    predict = load_ocr(directory)
+    for size in sizes:
+        payload = wire.read(size)
+        if len(payload) != size:
+            raise ValueError("incomplete crop")
+        with Image.open(io.BytesIO(payload), formats=["PNG"]) as image:
+            remaining -= image.width * image.height
+            if remaining < 0 or image.n_frames != 1:
+                raise ValueError("image exceeds its pixel or frame limit")
+            boxes = [(0, 0, image.width, image.height)] if request["direct"] else None
+            results.append(scan_ocr(image.convert("RGB"), request["label"],
+                                    request["match_mode"], predict, boxes))
+    return results
+
+
 def load_laya(directory):
     import onnxruntime as ort
     from tokenizers import Tokenizer
@@ -220,16 +246,15 @@ def strict_choice(session, tokenizer, task, candidates, scope, candidate_id=None
 
 
 def corroborating_candidate(task, candidates):
-    def words(text):
-        return re.findall(r"[^\W_]+", text.casefold())
-
-    supplied = words(task)
-    if set(supplied) & {"not", "never", "avoid", "except"} or "n't" in task.casefold().replace("’", "'"):
+    # Normalize case and whitespace only. Signs, punctuation and underscores
+    # can distinguish different controls, commands or file names.
+    supplied = " ".join(task.casefold().split())
+    if re.search(r"\b(?:not|never|avoid|except|but|without)\b|n['’]t\b", supplied):
         return None
     found = []
     for candidate in candidates:
-        label = words(candidate["name"])
-        if label and any(supplied[i:i + len(label)] == label for i in range(len(supplied) - len(label) + 1)):
+        label = " ".join(candidate["name"].casefold().split())
+        if label and re.search(r'(?:^|[\s"“«(])' + re.escape(label) + r'(?=$|[\s"”»)]|[.,!?;:](?:\s|$))', supplied):
             found.append(candidate["id"])
     return found[0] if len(found) == 1 else None
 
@@ -246,6 +271,18 @@ def rank(session, tokenizer, task, candidates, scope, corroboration):
     return {"status": "corroborated", "suggestion": forward}
 
 
+def preview(request, directory):
+    task, candidates = request["task"], request["candidates"]
+    candidate = corroborating_candidate(task, candidates)
+    label = request.get("visible_label")
+    if candidate is None or (label is not None and not any(
+            node["id"] == candidate and node["name"].split() == label.split()
+            for node in candidates)):
+        return {"status": "insufficient_label_evidence", "suggestion": None}
+    session, tokenizer = load_laya(directory)
+    return rank(session, tokenizer, task, candidates, request["scope"], candidate)
+
+
 def main():
     mode, directory = sys.argv[1:]
     wire = sys.stdin.buffer
@@ -255,23 +292,9 @@ def main():
     request = json.loads(header)
     directory = Path(directory)
     if mode == "ocr":
-        from PIL import Image
-
-        payload = wire.read(32 * 1024 * 1024 + 1)
-        if len(payload) > 32 * 1024 * 1024:
-            raise ValueError("image exceeds its byte limit")
-        image = Image.open(io.BytesIO(payload), formats=["PNG"])
-        if image.width * image.height > 10_000_000 or image.n_frames != 1:
-            raise ValueError("image exceeds its pixel or frame limit")
-        boxes = [(0, 0, image.width, image.height)] if request.get("direct") else None
-        result = scan_ocr(image.convert("RGB"), request["label"], request["match_mode"], load_ocr(directory), boxes)
+        result = scan_crops(wire, request, directory)
     elif mode == "laya":
-        corroboration = corroborating_candidate(request["task"], request["candidates"])
-        if corroboration is None:
-            result = {"status": "insufficient_label_evidence", "suggestion": None}
-        else:
-            session, tokenizer = load_laya(directory)
-            result = rank(session, tokenizer, request["task"], request["candidates"], request["scope"], corroboration)
+        result = preview(request, directory)
     else:
         raise ValueError("unknown perception request")
     print(json.dumps(result, separators=(",", ":")))
