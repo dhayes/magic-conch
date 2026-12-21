@@ -65,7 +65,7 @@ Use `move_pointer` or `click` with the latest valid screenshot’s session and f
 
 If the target pixels change, the response reports the pointer movement and that activation was withheld. Inspect the returned `recovery_frame` PNG, or take one screenshot if the reply contains no image. A recovery frame authorizes one pointer action for up to 30 seconds from capture. Confirm the intended target before retrying.
 
-Use `scroll` with the same coordinates and verification options, an `axis` of `vertical` or `horizontal`, and `steps` from −24 to 24 excluding zero. Positive steps scroll down or right. Natural and Slow post one step at a time, and local input cancels the remaining steps. Check a fresh screenshot before retrying after an interruption. [Apple’s Quartz scroll event documentation](https://developer.apple.com/documentation/coregraphics/cgeventcreatescrollwheelevent)
+Use `scroll` with the same coordinates and verification options, an `axis` of `vertical` or `horizontal`, and `steps` from −24 to 24 excluding zero. Positive steps scroll down or right. Natural and Slow post one step at a time, and local input cancels the remaining steps. If movement succeeded but the first scroll tick was withheld, the receipt can report `not_activated` with zero confirmed steps and `observe_before_retry`. Check a fresh screenshot before retrying after an interruption. [Apple’s Quartz scroll event documentation](https://developer.apple.com/documentation/coregraphics/cgeventcreatescrollwheelevent)
 
 Cancelling an MCP input call stops queued steps. A step already posted to Quartz may still take effect. Take a fresh screenshot before retrying cancelled input.
 
