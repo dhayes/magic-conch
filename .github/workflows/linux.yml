@@ -135,6 +135,7 @@ jobs:
         run: |
           export GSETTINGS_BACKEND=memory
           export DESKTOP_MCP_TEST_BIN="$PWD/target/debug/linux-desktop-mcp"
+          failed=0
           for test in \
             native_firefox_selection_survives_copy_and_paste_over_stdio \
             semantic_gtk_previews_over_stdio \
@@ -153,8 +154,9 @@ jobs:
             dbus-run-session -- xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
               export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
               cargo +stable test --locked --features desktop "$1" -- --ignored --nocapture
-            ' stdio-test "$test"
+            ' stdio-test "$test" || failed=1
           done
+          exit "$failed"
       - name: Check shared-output accessibility on two private RandR displays
         run: DESKTOP_MCP_TEST_BIN="$PWD/target/debug/linux-desktop-mcp" python3 scripts/test-x11-multi-output.py
       - name: Smoke-test X11 capture on a virtual display

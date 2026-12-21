@@ -618,6 +618,11 @@ impl Window {
         } = pending;
         let provider_parent = ancestors.last().map_or(&self.path, |last| &last.path);
         let (role, states) = self.tree.role_and_state(path.as_str()).await?;
+        #[cfg(test)]
+        if document_only && role != 43 && has_document_ancestor(&ancestors) {
+            let roles: Vec<_> = ancestors.iter().map(|a| a.role).collect();
+            eprintln!("AX branch {roles:?} role={role} state={:x}", states.0);
+        }
         if let Err(error) = self.check_parent(&path, provider_parent).await {
             // Some file managers advertise their icon pane as a scroll-pane
             // child, but its reverse parent link is null. It confers no scope
@@ -698,7 +703,12 @@ impl Window {
                 // A tab or other wrapper can have no independent on-screen
                 // rectangle even though its children are visible. Each child
                 // still has to pass its own window, bounds and hit checks.
-                let bounds = match self.verify_bounds(&path, &ancestors).await {
+                let verified = self.verify_bounds(&path, &ancestors).await;
+                #[cfg(test)]
+                if document_only && role != 43 && has_document_ancestor(&ancestors) {
+                    eprintln!("AX candidate {role} labelled={} {verified:?}", !name.is_empty());
+                }
+                let bounds = match verified {
                     Ok(bounds) => Some(bounds),
                     Err(error) if group.is_some() => return Err(error),
                     Err(_) => {
@@ -1006,6 +1016,10 @@ fn select_nodes(
             continue;
         }
         let role = node.fields["role"].as_str().unwrap_or_default();
+        #[cfg(test)]
+        if document_only && (index < 4 || role != "button") {
+            eprintln!("AX rank {index} {role} cost={cost} eligible={ok}");
+        }
         if in_scope(index) && matches_query(query, &node.identity.name, role) {
             // Keep focused controls first. Include their context as a unit,
             // before filling spare slots with standalone groups.
