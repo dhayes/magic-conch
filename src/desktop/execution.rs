@@ -233,7 +233,81 @@ impl Controller {
                 }
                 plan = plan.with_pointer_origin(pixels, logical, geometry.cursor, input_pace, &mut rng);
             }
-            let mut activation_checked = false;
+            // Event checks borrow the prepared evidence. The dispatcher's receipt
+            // already records whether this is the first activation.
+            let before_event = {
+                let sink = &sink;
+                let targeted_field = targeted_field.as_ref();
+                let focused_ref = evidence.focused_ref.as_ref();
+                let pointer_baseline = pointer_baseline.as_ref();
+                let accessible = selector.as_ref().zip(accessible_target.as_ref());
+                let expected = expected.as_ref();
+                let lookup = &lookup;
+                let lookup_target = &lookup_target;
+                let check_pixels = &check_pixels;
+                move |event, activation| async move {
+                    match event {
+                        Event::Key(_, true) | Event::Shortcut(_) => {
+                            if let Some(field) = targeted_field {
+                                let current = lookup_target(field.clone(), false).await?;
+                                ensure!(Some(current.scope.focus.into()) == focus, crate::input::KeyboardFocusChanged);
+                            }
+                            if let Some(reference) = focused_ref {
+                                let current = lookup_target(reference.clone(), false).await?;
+                                ensure!(
+                                    current.focused == Some(true)
+                                        && current.matched.control.state == ControlState::Enabled
+                                        && focus.is_some_and(|focus| focus.leaf == current.scope.focus
+                                            && focus.managed_window == Some(current.scope.xid)),
+                                    crate::input::KeyboardFocusChanged
+                                );
+                            }
+                            return Ok(());
+                        }
+                        Event::Button(_, true) | Event::Scroll(_, _) => {}
+                        _ => return Ok(()),
+                    }
+                    // Later wheel ticks can move the content under the pointer.
+                    // Only the first activation can use the original pixels.
+                    if !matches!(activation, InputDispatch::NotDispatched) {
+                        if let Some((frame, point)) = frame.zip(pointer) {
+                            sink.verify_pointer_position(point.start.0, frame.pixels).await?;
+                        }
+                        return Ok(());
+                    }
+                    if let Some(baseline) = pointer_baseline {
+                        baseline.frame().ensure_recent()?;
+                    }
+                    // A change that occurred on hover is not a click result.
+                    if let Some((query, _)) = expected {
+                        check_click_result_absent(lookup(query.clone()), baseline_window).await?;
+                    }
+                    if let Some((selector, target)) = accessible {
+                        let updated = lookup_target(selector.clone(), true).await?;
+                        if let Some(transition) = transition && updated.satisfies_transition(transition)? {
+                            bail!(semantic::AlreadySatisfied);
+                        }
+                        if !target.same_target(&updated) {
+                            let reason = "The target changed during pointer movement.";
+                            if matches!(selector, AccessibleClickTarget::Reference(..)) {
+                                bail!(AccessibleTargetFailure::new("stale_ref", reason));
+                            }
+                            bail!(AccessibleTargetFailure::unavailable(reason));
+                        }
+                    } else {
+                        let baseline = pointer_baseline.context("Missing pointer frame")?;
+                        if recheck_pixels_at_activation {
+                            check_pixels(baseline, true).await?;
+                        }
+                        if let Some((start, end)) = drag_endpoints {
+                            sink.validate_drag_endpoints(start, end)?;
+                        }
+                        sink.verify_pointer_position(baseline.targets().start.0, baseline.frame().pixels).await?;
+                        baseline.frame().ensure_recent()?;
+                    }
+                    Ok(())
+                }
+            };
             if let Err(error) =
                 crate::input::dispatch_checked(
                     &sink,
@@ -245,69 +319,7 @@ impl Controller {
                         started = true;
                         Ok(())
                     },
-                    async |event| {
-                        match event {
-                            Event::Key(_, true) | Event::Shortcut(_) => {
-                                if let Some(field) = &targeted_field {
-                                    let current = lookup_target(field.clone(), false).await?;
-                                    ensure!(Some(current.scope.focus.into()) == focus, crate::input::KeyboardFocusChanged);
-                                }
-                                if let Some(reference) = &evidence.focused_ref {
-                                    let current = lookup_target(reference.clone(), false).await?;
-                                    ensure!(
-                                        current.focused == Some(true)
-                                            && current.matched.control.state == ControlState::Enabled
-                                            && focus.is_some_and(|focus| focus.leaf == current.scope.focus
-                                                && focus.managed_window == Some(current.scope.xid)),
-                                        crate::input::KeyboardFocusChanged
-                                    );
-                                }
-                                return Ok(());
-                            }
-                            Event::Button(_, true) | Event::Scroll(_, _) => {}
-                            _ => return Ok(()),
-                        }
-                        // Later wheel ticks can move the content under the pointer.
-                        // Only the first activation can use the original pixels.
-                        if activation_checked {
-                            if let Some((frame, point)) = frame.zip(pointer) {
-                                sink.verify_pointer_position(point.start.0, frame.pixels).await?;
-                            }
-                            return Ok(());
-                        }
-                        activation_checked = true;
-                        if let Some(baseline) = &pointer_baseline {
-                            baseline.frame().ensure_recent()?;
-                        }
-                        // A change that occurred on hover is not a click result.
-                        if let Some((query, _)) = &expected {
-                            check_click_result_absent(lookup(query.clone()), baseline_window).await?;
-                        }
-                        if let Some((selector, target)) = selector.as_ref().zip(accessible_target.as_ref()) {
-                            let updated = lookup_target(selector.clone(), true).await?;
-                            if let Some(transition) = transition && updated.satisfies_transition(transition)? {
-                                bail!(semantic::AlreadySatisfied);
-                            }
-                            if !target.same_target(&updated) {
-                                let reason = "The target changed during pointer movement.";
-                                if matches!(selector, AccessibleClickTarget::Reference(..)) {
-                                    bail!(AccessibleTargetFailure::new("stale_ref", reason));
-                                }
-                                bail!(AccessibleTargetFailure::unavailable(reason));
-                            }
-                        } else {
-                            let baseline = pointer_baseline.as_ref().context("Missing pointer frame")?;
-                            if recheck_pixels_at_activation {
-                                check_pixels(baseline, true).await?;
-                            }
-                            if let Some((start, end)) = drag_endpoints {
-                                sink.validate_drag_endpoints(start, end)?;
-                            }
-                            sink.verify_pointer_position(baseline.targets().start.0, baseline.frame().pixels).await?;
-                            baseline.frame().ensure_recent()?;
-                        }
-                        Ok(())
-                    },
+                    before_event,
                     &mut progress,
                 )
                 .await

@@ -126,10 +126,13 @@ impl Observation {
         if matches!(self, Self::DelayedScreenshot) {
             tokio::time::sleep(REDRAW_DELAY).await;
         }
-        let Some((frame, image)) = screenshot(session_id).await else {
+        let Some((frame, image)) = screenshot().await else {
             data["screenshot"] = json!({"status":"unavailable"});
             return (data, Vec::new());
         };
+        if frame["session_id"] != session_id {
+            return (json!({"status":"session_changed"}), Vec::new());
+        }
         data["screenshot"] = frame;
         if fallback {
             data["next_action"] = json!(desktop::FALLBACK_GUIDANCE);
@@ -156,7 +159,7 @@ async fn fields(request: Request, session_id: &str) -> Value {
     fields
 }
 
-async fn screenshot(session_id: &str) -> Option<(Value, ContentBlock)> {
+async fn screenshot() -> Option<(Value, ContentBlock)> {
     let reply = desktop::call(Request::Screenshot).await.ok()?;
     if reply.is_error == Some(true) {
         return None;
@@ -165,7 +168,7 @@ async fn screenshot(session_id: &str) -> Option<(Value, ContentBlock)> {
         .content
         .iter()
         .find_map(|block| serde_json::from_str(&block.as_text()?.text).ok())?;
-    if frame["session_id"] != session_id || !frame["frame_id"].is_string() {
+    if !frame["frame_id"].is_string() || !frame["session_id"].is_string() {
         return None;
     }
     let image = reply

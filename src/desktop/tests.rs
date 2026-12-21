@@ -1287,7 +1287,9 @@ where
     controller
         .input_action_observing(
             InputRequest {
-                action: Action::MoveAndClickVerified(verified_test_request(lease.session_id.clone())),
+                action: Action::MoveAndClickVerified(verified_test_request(
+                    lease.session_id.clone(),
+                )),
                 lease,
                 socket,
                 recovery: None,

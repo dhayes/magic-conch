@@ -87,12 +87,16 @@ impl Controller {
         report_mismatch: bool,
         keyboard_frame_id: Option<&str>,
     ) -> Result<()> {
+        // Takeover rotates the session ID without replacing the native grant.
+        let mut revision = self.control_revision.subscribe();
         let Some((session, mut lease)) = self.observe() else {
             return bridge::write(socket, &unavailable("not_sharing")).await;
         };
-        let mut revision = self.control_revision.subscribe();
         let observation = self.state.lock().unwrap().observation();
-        if lease.session_id != session_id || observation.generation != lease.generation {
+        if lease.session_id != session_id
+            || observation.session_id != session_id
+            || observation.generation != lease.generation
+        {
             return bridge::write(socket, &unavailable("session_changed")).await;
         }
         lease

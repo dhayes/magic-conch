@@ -335,6 +335,11 @@ impl Step {
 
 impl Workflow {
     pub(super) fn unsupported_requirement(&self, status: &Value) -> Option<&'static str> {
+        if matches!(self.observe, Some(Observation::Document))
+            && status["supports_document_inspection"] != true
+        {
+            return Some("This panel does not support document-only inspection.");
+        }
         if matches!(self.observe, Some(Observation::StatusMatch))
             && status["supports_status_match"] != true
         {

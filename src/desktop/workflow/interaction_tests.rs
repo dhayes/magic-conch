@@ -305,3 +305,41 @@ async fn actionable_read_does_not_capture_a_different_grant() {
     assert!(!fields.to_string().contains("private"));
     assert!(reply.content.iter().all(|block| block.as_image().is_none()));
 }
+
+#[tokio::test]
+async fn unsupported_document_scope_rejects_the_entire_sequence() {
+    let request: Workflow = serde_json::from_value(json!({
+        "request_id":"read-after-key","observe":"document",
+        "steps":[{"op":"key","key":"enter","frame_id":TOKEN}]
+    }))
+    .unwrap();
+    let reply = with_scripted_panel(
+        vec![status()],
+        WorkflowClient::default().execute(request, CancellationToken::new()),
+    )
+    .await;
+    let fields = reply.structured_content.unwrap();
+    assert_eq!(fields["status"], "unsupported");
+    assert_eq!(fields["input_dispatch"], "not_dispatched");
+}
+
+#[tokio::test]
+async fn receipt_excludes_images_from_a_replacement_grant() {
+    let request: Workflow = serde_json::from_value(json!({
+        "request_id":"observe","observe":"screenshot","steps":[]
+    }))
+    .unwrap();
+    let image = crate::screenshot_result(
+        b"unrelated pixels",
+        json!({"session_id":"other","frame_id":"private"}),
+    );
+    let reply = with_scripted_panel(
+        vec![status(), (json!("Screenshot"), image)],
+        WorkflowClient::default().execute(request, CancellationToken::new()),
+    )
+    .await;
+    let fields = reply.structured_content.unwrap();
+    assert_eq!(fields["observation_status"], "session_changed");
+    assert!(!fields.to_string().contains("private"));
+    assert!(reply.content.iter().all(|block| block.as_image().is_none()));
+}
