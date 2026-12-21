@@ -60,7 +60,10 @@ fn pointer_only_and_cross_display_grants_remain_distinct_while_sharing() {
         let label = status.label().to_lowercase();
         assert_eq!(label.contains("keyboard"), scope != "unavailable");
         assert_eq!(label.contains("pointer"), access != Access::ViewOnly);
-        assert_eq!(label.contains("any display"), access == Access::AnyFocusedWindow);
+        assert_eq!(
+            label.contains("any display"),
+            access == Access::AnyFocusedWindow
+        );
     }
 }
 

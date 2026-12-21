@@ -306,7 +306,9 @@ async fn input_during_classification_prevents_a_later_capture() {
         post(move || {
             let controller = weak.upgrade().unwrap();
             async move {
-                controller.consume_pointer_frame(generation, revision).unwrap();
+                controller
+                    .consume_pointer_frame(generation, revision)
+                    .unwrap();
                 Json(json!({"message":{"content":r#"{"action":"click"}"#}}))
             }
         }),

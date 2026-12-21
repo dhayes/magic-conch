@@ -1,6 +1,20 @@
 //! Check action evidence, dispatch native events and account for their observable effects.
 
 use super::*;
+use crate::input::Event;
+
+// Preparation is cancellable and has no native side effects. Once dispatch
+// starts, the sink records progress even if the caller disconnects.
+async fn before_dispatch<T, E: Into<anyhow::Error>>(
+    stop: impl Future<Output = ()>,
+    operation: impl Future<Output = Result<T, E>>,
+) -> Result<T> {
+    tokio::select! {
+        biased;
+        _ = stop => bail!("Control session ended or client disconnected"),
+        result = operation => result.map_err(Into::into),
+    }
+}
 
 impl Controller {
     pub(super) async fn input_action<F, G>(
@@ -112,11 +126,7 @@ impl Controller {
             };
             tokio::pin!(stop);
             let accessible_target = if let Some(selector) = &selector {
-                Some(tokio::select! {
-                    biased;
-                    _ = &mut stop => bail!("Control session ended or client disconnected"),
-                    result = lookup_target(selector.clone(), false) => result?,
-                })
+                Some(before_dispatch(&mut stop, lookup_target(selector.clone(), false)).await?)
             } else {
                 None
             };
@@ -136,20 +146,12 @@ impl Controller {
                 return Ok(());
             }
             if let Some(field) = &targeted_field {
-                let initial = tokio::select! {
-                    biased;
-                    _ = &mut stop => bail!("Control session ended or client disconnected"),
-                    result = lookup_target(field.clone(), false) => result?,
-                };
+                let initial = before_dispatch(&mut stop, lookup_target(field.clone(), false)).await?;
                 focus = Some(initial.scope.focus.into());
             }
             let focus_target = if let Some(token) = expected_focus {
                 let target = AccessibleClickTarget::Reference(token.to_owned(), ReferenceUse::InspectState);
-                let expected = tokio::select! {
-                    biased;
-                    _ = &mut stop => bail!("Control session ended or client disconnected"),
-                    result = lookup_target(target.clone(), false) => result?,
-                };
+                let expected = before_dispatch(&mut stop, lookup_target(target.clone(), false)).await?;
                 let window = EvidenceWindow::from(&expected.scope);
                 if !accessible_target.as_ref().is_none_or(|target| {
                     EvidenceWindow::from(&target.scope) == window
@@ -178,33 +180,29 @@ impl Controller {
                 action.plan(frame, input_pace, &mut rng)?
             };
             let drag_endpoints = plan.drag_endpoints();
-            tokio::select! {
-                biased;
-                _ = &mut stop => bail!("Control session ended or client disconnected"),
-                result = sink.prepare(&plan, focus) => result?,
-            }
+            before_dispatch(&mut stop, sink.prepare(&plan, focus)).await?;
             let baseline_window = if let Some((query, _)) = &expected {
                 let expected_window = accessible_target.as_ref().map(|target| (&target.scope).into());
-                Some(tokio::select! {
-                    biased;
-                    _ = &mut stop => bail!("Control session ended or client disconnected"),
-                    result = check_click_result_absent(lookup(query.clone()), expected_window) => result?,
-                })
+                Some(before_dispatch(
+                    &mut stop,
+                    check_click_result_absent(lookup(query.clone()), expected_window),
+                ).await?)
             } else { None };
             let pointer_baseline = frame.zip(pointer).map(|(frame, targets)| {
                 Arc::new(stability::PointerBaseline::new(frame.clone(), targets))
             });
-            if let Some(baseline) = &pointer_baseline {
-                let changed = tokio::select! {
-                    biased;
-                    _ = &mut stop => bail!("Control session ended or client disconnected"),
-                    comparison = self.changed_pointer_frame(baseline, &capture, expected_generation, revision) => comparison?,
-                };
+            let check_pixels = async |baseline: &Arc<stability::PointerBaseline>, after_motion| -> Result<()> {
+                let changed = self.changed_pointer_frame(
+                    baseline, &capture, expected_generation, revision,
+                ).await?;
                 if let Some(recovery) = changed {
                     self.state.lock().unwrap().last_screenshot = None;
-                    bail!(PointerTargetChanged { recovery, after_motion: false });
+                    bail!(PointerTargetChanged { recovery, after_motion });
                 }
-                baseline.frame().ensure_recent()?;
+                baseline.frame().ensure_recent()
+            };
+            if let Some(baseline) = &pointer_baseline {
+                before_dispatch(&mut stop, check_pixels(baseline, false)).await?;
             }
             let pointer_dimensions = match (frame, pointer, &accessible_target) {
                 (_, _, Some(target)) => {
@@ -215,11 +213,11 @@ impl Controller {
                 _ => None,
             };
             if let Some((pixels, logical)) = pointer_dimensions {
-                let geometry = tokio::select! {
-                    biased;
-                    _ = &mut stop => bail!("Control session ended or client disconnected"),
-                    result = geometry(input_pace != InputPace::Immediate) => result.context("Could not verify the display geometry. Check desktop_status before retrying.")?,
-                };
+                let geometry = before_dispatch(&mut stop, async {
+                    geometry(input_pace != InputPace::Immediate).await.context(
+                        "Could not verify the display geometry. Check desktop_status before retrying.",
+                    )
+                }).await?;
                 if geometry.pixels != pixels {
                     self.revoke(
                         Some(expected_generation),
@@ -241,85 +239,68 @@ impl Controller {
                         started = true;
                         Ok(())
                     },
-                    |event| {
-                        let activation = matches!(
-                            event,
-                            crate::input::Event::Button(_, true) | crate::input::Event::Scroll(_, _)
-                        );
-                        let first_activation = activation && !std::mem::replace(&mut activation_checked, true);
-                        let sink = &sink;
-                        let pointer_baseline = pointer_baseline.as_ref();
-                        let capture = &capture;
-                        let lookup = &lookup;
-                        let expected = &expected;
-                        let lookup_target = &lookup_target;
-                        let accessible = selector.as_ref().zip(accessible_target.as_ref());
-                        let field = targeted_field.as_ref();
-                        let focused_ref = evidence.focused_ref.as_ref();
-                        async move {
-                            if let Some(field) = field && matches!(event, crate::input::Event::Key(_, true)) {
-                                let current = lookup_target(field.clone(), false).await?;
-                                ensure!(Some(current.scope.focus.into()) == focus, crate::input::KeyboardFocusChanged);
-                            }
-                            if let Some(focused_ref) = focused_ref
-                                && matches!(event, crate::input::Event::Key(_, true) | crate::input::Event::Shortcut(_))
-                            {
-                                let current = lookup_target(focused_ref.clone(), false).await?;
-                                ensure!(
-                                    current.focused == Some(true)
-                                        && current.matched.control.state == ControlState::Enabled
-                                        && focus.is_some_and(|focus| focus.leaf == current.scope.focus
-                                            && focus.managed_window == Some(current.scope.xid)),
-                                    crate::input::KeyboardFocusChanged
-                                );
-                            }
-                            if !activation { return Ok(()); }
-                            if !first_activation {
-                                if let Some((frame, point)) = frame.zip(pointer) {
-                                    sink.verify_pointer_position(point.start.0, frame.pixels).await?;
+                    async |event| {
+                        match event {
+                            Event::Key(_, true) | Event::Shortcut(_) => {
+                                if let Some(field) = &targeted_field {
+                                    let current = lookup_target(field.clone(), false).await?;
+                                    ensure!(Some(current.scope.focus.into()) == focus, crate::input::KeyboardFocusChanged);
+                                }
+                                if let Some(reference) = &evidence.focused_ref {
+                                    let current = lookup_target(reference.clone(), false).await?;
+                                    ensure!(
+                                        current.focused == Some(true)
+                                            && current.matched.control.state == ControlState::Enabled
+                                            && focus.is_some_and(|focus| focus.leaf == current.scope.focus
+                                                && focus.managed_window == Some(current.scope.xid)),
+                                        crate::input::KeyboardFocusChanged
+                                    );
                                 }
                                 return Ok(());
                             }
-                            if let Some(baseline) = pointer_baseline {
-                                baseline.frame().ensure_recent()?;
-                            }
-                            // A change that occurred on hover is not a click result.
-                            if let Some((query, _)) = expected {
-                                check_click_result_absent(lookup(query.clone()), baseline_window).await?;
-                            }
-                            if let Some((selector, target)) = accessible {
-                                let updated = lookup_target(selector.clone(), true).await?;
-                                if let Some(transition) = transition && updated.satisfies_transition(transition)? {
-                                    bail!(semantic::AlreadySatisfied);
-                                }
-                                if !target.same_target(&updated) {
-                                    if matches!(selector, AccessibleClickTarget::Reference(..)) {
-                                        bail!(AccessibleTargetFailure::new("stale_ref", "The target changed during pointer movement."));
-                                    }
-                                    bail!(AccessibleTargetFailure::unavailable(
-                                        "The target changed during pointer movement.",
-                                    ));
-                                }
-                            } else {
-                                let baseline = pointer_baseline.context("Missing pointer frame")?;
-                                let frame = baseline.frame();
-                                let target = baseline.targets();
-                                if recheck_pixels_at_activation {
-                                    // Hover can alter styling or replace the target. Pixels cannot
-                                    // establish which occurred, so require a fresh observation.
-                                    if let Some(recovery) = self.changed_pointer_frame(baseline, capture, expected_generation, revision).await? {
-                                        self.state.lock().unwrap().last_screenshot = None;
-                                        bail!(PointerTargetChanged { recovery, after_motion: true });
-                                    }
-                                }
-                                if let Some((start, end)) = drag_endpoints {
-                                    sink.validate_drag_endpoints(start, end)?;
-                                }
-                                sink.verify_pointer_position(target.start.0, frame.pixels).await?;
-                                frame.ensure_recent()?;
-                            }
-                            Ok(())
+                            Event::Button(_, true) | Event::Scroll(_, _) => {}
+                            _ => return Ok(()),
                         }
+                        // Later wheel ticks can move the content under the pointer.
+                        // Only the first activation can use the original pixels.
+                        if activation_checked {
+                            if let Some((frame, point)) = frame.zip(pointer) {
+                                sink.verify_pointer_position(point.start.0, frame.pixels).await?;
+                            }
+                            return Ok(());
+                        }
+                        activation_checked = true;
+                        if let Some(baseline) = &pointer_baseline {
+                            baseline.frame().ensure_recent()?;
+                        }
+                        // A change that occurred on hover is not a click result.
+                        if let Some((query, _)) = &expected {
+                            check_click_result_absent(lookup(query.clone()), baseline_window).await?;
+                        }
+                        if let Some((selector, target)) = selector.as_ref().zip(accessible_target.as_ref()) {
+                            let updated = lookup_target(selector.clone(), true).await?;
+                            if let Some(transition) = transition && updated.satisfies_transition(transition)? {
+                                bail!(semantic::AlreadySatisfied);
+                            }
+                            if !target.same_target(&updated) {
+                                let reason = "The target changed during pointer movement.";
+                                if matches!(selector, AccessibleClickTarget::Reference(..)) {
+                                    bail!(AccessibleTargetFailure::new("stale_ref", reason));
+                                }
+                                bail!(AccessibleTargetFailure::unavailable(reason));
+                            }
+                        } else {
+                            let baseline = pointer_baseline.as_ref().context("Missing pointer frame")?;
+                            if recheck_pixels_at_activation {
+                                check_pixels(baseline, true).await?;
+                            }
+                            if let Some((start, end)) = drag_endpoints {
+                                sink.validate_drag_endpoints(start, end)?;
+                            }
+                            sink.verify_pointer_position(baseline.targets().start.0, baseline.frame().pixels).await?;
+                            baseline.frame().ensure_recent()?;
+                        }
+                        Ok(())
                     },
                     &mut progress,
                 )

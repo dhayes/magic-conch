@@ -198,7 +198,9 @@ impl State {
     }
 
     fn keyboard_scope(&self) -> &'static str {
-        self.live().map_or(Access::ViewOnly, Session::access).keyboard_scope()
+        self.live()
+            .map_or(Access::ViewOnly, Session::access)
+            .keyboard_scope()
     }
 }
 
@@ -253,7 +255,11 @@ impl Session {
     fn access(&self) -> Access {
         match self {
             Self::Wayland(grant) if grant.control_enabled() => {
-                if grant.keyboard_enabled() { Access::AnyFocusedWindow } else { Access::Pointer }
+                if grant.keyboard_enabled() {
+                    Access::AnyFocusedWindow
+                } else {
+                    Access::Pointer
+                }
             }
             Self::X11(grant) if grant.control_enabled() => Access::SharedDisplay,
             _ => Access::ViewOnly,

@@ -18,9 +18,7 @@ use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
 use crate::input::InputPace;
 
 use super::{
-    Controller, Phase, ObservationStamp, State,
-    bridge::Socket,
-    displays::Picker,
+    Controller, ObservationStamp, Phase, State, bridge::Socket, displays::Picker,
     model::Preferences,
 };
 
@@ -308,7 +306,12 @@ fn panel(
     sharing.append(&details);
 
     let refresh_preferences = preferences::install(
-        &local, navigation, preference_warning, runtime, controller, model_task,
+        &local,
+        navigation,
+        preference_warning,
+        runtime,
+        controller,
+        model_task,
     );
 
     {

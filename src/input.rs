@@ -771,7 +771,7 @@ pub(crate) async fn dispatch(
         plan,
         stop,
         on_start,
-        |_| async { Ok(()) },
+        async |_| Ok(()),
         &mut DispatchProgress::default(),
     )
     .await
@@ -899,12 +899,12 @@ async fn dispatch_motion(
     }
 }
 
-pub(crate) async fn dispatch_checked<F: Future<Output = Result<()>>>(
+pub(crate) async fn dispatch_checked(
     sink: &impl Sink,
     plan: impl Into<InputPlan>,
     stop: impl Future<Output = ()>,
     on_start: impl FnOnce() -> Result<()>,
-    mut before_event: impl FnMut(Event) -> F,
+    mut before_event: impl AsyncFnMut(Event) -> Result<()>,
     progress: &mut DispatchProgress,
 ) -> Result<()> {
     let InputPlan {

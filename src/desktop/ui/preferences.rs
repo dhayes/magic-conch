@@ -2,7 +2,10 @@
 //! refreshes their presentation, without invoking GTK under the model lock.
 
 use super::{Task, check_button, hardware, label};
-use crate::desktop::{Controller, ModelState, model::{Preferences, VisionModel}};
+use crate::desktop::{
+    Controller, ModelState,
+    model::{Preferences, VisionModel},
+};
 use gtk4::{self as gtk, glib, prelude::*};
 use std::sync::Arc;
 use tokio::runtime::Handle;

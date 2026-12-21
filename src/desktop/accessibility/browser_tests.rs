@@ -742,8 +742,19 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
     wait_for_browser(async || Ok(tab_count().await? == initial_tabs + 1))
         .await
         .context("Firefox did not open a tab")?;
+    // The accessible name can reappear while the tab animation still moves
+    // the control. Wait for two consistent reads. Never retry the click.
+    let previous = std::cell::Cell::new(None);
     wait_for_browser(async || {
-        Ok(describe(ADDRESS_BAR, Some("combo_box")).await?["status"] == "matched")
+        let reply = describe(ADDRESS_BAR, Some("combo_box")).await?;
+        let current = if reply["status"] == "matched" {
+            Some(serde_json::from_value::<Region>(
+                reply["controls"][0]["bounds"].clone(),
+            )?)
+        } else {
+            None
+        };
+        Ok(previous.replace(current) == current && current.is_some())
     })
     .await
     .context("Firefox did not expose a stable address bar after opening the tab")?;
