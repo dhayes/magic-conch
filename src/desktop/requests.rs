@@ -282,30 +282,31 @@ impl Controller {
         let recovery_slot = recovery_enabled.then_some(&mut recovery);
         let response = self
             .run_input_request(action, lease, move |action, lease| async move {
+                let request = InputRequest {
+                    action,
+                    lease,
+                    socket: input_socket,
+                    recovery: recovery_slot,
+                };
                 match session.as_ref() {
                     #[cfg(test)]
                     Session::ViewOnlyFixture => tool_error("Status fixture has no input grant"),
                     Session::Wayland(sharing) => {
                         self.input_action(
-                            action,
+                            request,
                             sharing.input_sink(),
                             |cursor| sharing.frame_geometry(cursor),
                             || sharing.frame(),
-                            lease,
-                            input_socket,
-                            recovery_slot,
                         )
                         .await
                     }
                     Session::X11(sharing) => {
-                        let session_id = lease.session_id.clone();
+                        let session_id = request.lease.session_id.clone();
                         self.input_action_observing(
-                            action,
+                            request,
                             sharing.input_sink(),
                             |cursor| sharing.frame_geometry(cursor),
                             || sharing.frame(FramePurpose::VisualObservation),
-                            lease,
-                            input_socket,
                             |query| async move {
                                 Self::lookup_accessible_controls(sharing, &query).await
                             },
@@ -318,7 +319,6 @@ impl Controller {
                                     offer_candidates && !pointer_arrived,
                                 )
                             },
-                            recovery_slot,
                         )
                         .await
                     }

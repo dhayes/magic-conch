@@ -950,13 +950,15 @@ pub(super) mod tests {
                 let result = controller
                     .run_input_request(action, lease, move |action, lease| {
                         controller.input_action(
-                            action,
+                            crate::desktop::InputRequest {
+                                action,
+                                lease,
+                                socket: input_socket,
+                                recovery: None,
+                            },
                             Ok(CountPresses(presses)),
                             |_| std::future::pending(),
                             std::future::pending,
-                            lease,
-                            input_socket,
-                            None,
                         )
                     })
                     .await;

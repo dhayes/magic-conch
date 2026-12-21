@@ -73,6 +73,7 @@ fn helper_command() -> tokio::process::Command {
 }
 
 use accessibility::{MatchedControl, Readiness};
+use execution::InputRequest;
 use keyboard_requests::{KeyboardRequests, Reservation};
 use model::{Model, Preferences, VisionModel};
 

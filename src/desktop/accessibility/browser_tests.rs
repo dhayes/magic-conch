@@ -605,12 +605,9 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
     let absent = click(session_id, "Absent menu item", None, None).await?;
     assert_eq!(absent["status"], "not_found", "{absent}");
     assert_eq!(absent["input_dispatch"], "not_dispatched");
-    assert!(
-        absent["next_action"]
-            .as_str()
-            .unwrap()
-            .contains("move_and_click")
-    );
+    assert_eq!(absent["screenshot_fallback"], true);
+    assert_eq!(absent["pointer_motion"], "not_dispatched");
+    assert!(absent.get("recovery_frame").is_none());
     for name in ["Unavailable action", "Read-only action"] {
         let reply = describe(name, Some("button")).await?;
         assert_eq!(reply["status"], "matched", "{name}: {reply}");

@@ -16,28 +16,32 @@ async fn before_dispatch<T, E: Into<anyhow::Error>>(
     }
 }
 
+// These values belong to one invocation, regardless of the native backend.
+// Borrowing the connection ties cancellation and recovery to that invocation.
+pub(super) struct InputRequest<'a> {
+    pub(super) action: Action,
+    pub(super) lease: Lease,
+    pub(super) socket: &'a mut UnixStream,
+    pub(super) recovery: Option<&'a mut Option<PointerRecovery>>,
+}
+
 impl Controller {
     pub(super) async fn input_action<F, G>(
         &self,
-        action: Action,
+        request: InputRequest<'_>,
         sink: Result<impl crate::input::Sink>,
         geometry: impl Fn(bool) -> G,
         capture: impl Fn() -> F,
-        lease: Lease,
-        socket: &mut UnixStream,
-        recovery: Option<&mut Option<PointerRecovery>>,
     ) -> CallToolResult
     where
         F: Future<Output = Result<(CaptureInfo, Vec<u8>)>>,
         G: Future<Output = Result<FrameGeometry>>,
     {
         self.input_action_observing(
-            action,
+            request,
             sink,
             geometry,
             capture,
-            lease,
-            socket,
             |_| {
                 std::future::ready(Err(
                     "Click result verification is unavailable. Omit expected_result and observe the outcome.".into()
@@ -48,22 +52,18 @@ impl Controller {
                     "Accessible clicks are unavailable in this session. Use screenshot.",
                 )))
             },
-            recovery,
         )
         .await
     }
 
     pub(super) async fn input_action_observing<F, G, H, A>(
         &self,
-        action: Action,
+        request: InputRequest<'_>,
         sink: Result<impl crate::input::Sink>,
         geometry: impl Fn(bool) -> G,
         capture: impl Fn() -> F,
-        mut lease: Lease,
-        socket: &mut UnixStream,
         lookup: impl Fn(ControlQuery) -> H,
         lookup_target: impl Fn(AccessibleClickTarget, bool) -> A,
-        recovery: Option<&mut Option<PointerRecovery>>,
     ) -> CallToolResult
     where
         F: Future<Output = Result<(CaptureInfo, Vec<u8>)>>,
@@ -71,6 +71,12 @@ impl Controller {
         H: Future<Output = Result<ControlObservation, String>>,
         A: Future<Output = Result<AccessibleTarget, AccessibleTargetFailure>>,
     {
+        let InputRequest {
+            action,
+            mut lease,
+            socket,
+            recovery,
+        } = request;
         let mut started = false;
         let transition = action.accessible_click().and_then(|click| click.transition);
         let expected_focus = action.expected_focus_ref();

@@ -172,7 +172,12 @@ async fn reactive_action(
     let (_peer, mut socket) = UnixStream::pair().unwrap();
     let response = controller
         .input_action(
-            action,
+            InputRequest {
+                action,
+                lease,
+                socket: &mut socket,
+                recovery: None,
+            },
             Ok(&app),
             |_| {
                 std::future::ready(Ok(FrameGeometry {
@@ -181,9 +186,6 @@ async fn reactive_action(
                 }))
             },
             || std::future::ready(app.capture()),
-            lease,
-            &mut socket,
-            None,
         )
         .await
         .structured_content
@@ -225,13 +227,18 @@ async fn ordinary_clicks_use_selected_pace_and_only_capture_before_movement() {
         let (_peer, mut socket) = UnixStream::pair().unwrap();
         let result = controller
             .input_action(
-                click(crate::input::Point {
-                    session_id,
-                    frame_id: "before-dialog".into(),
-                    x: 50,
-                    y: 50,
-                    verification_region: None,
-                }),
+                InputRequest {
+                    action: click(crate::input::Point {
+                        session_id,
+                        frame_id: "before-dialog".into(),
+                        x: 50,
+                        y: 50,
+                        verification_region: None,
+                    }),
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |needs_cursor| {
                     assert!(needs_cursor);
@@ -245,9 +252,6 @@ async fn ordinary_clicks_use_selected_pace_and_only_capture_before_movement() {
                     captures.set(captures.get() + 1);
                     std::future::ready(app.capture())
                 },
-                lease,
-                &mut socket,
-                None,
             )
             .await
             .structured_content
@@ -341,13 +345,15 @@ async fn rejected_click_returns_the_compared_frame_for_one_confirmed_retry() {
         let report = InputReport::for_action(&point("before-dialog"));
         let result = controller
             .input_action(
-                point("before-dialog"),
+                InputRequest {
+                    action: point("before-dialog"),
+                    lease: lease.clone(),
+                    socket: &mut panel,
+                    recovery: Some(&mut recovery),
+                },
                 Ok(&app),
                 geometry,
                 capture,
-                lease.clone(),
-                &mut panel,
-                Some(&mut recovery),
             )
             .await;
         let data = result.structured_content.unwrap();
@@ -381,13 +387,15 @@ async fn rejected_click_returns_the_compared_frame_for_one_confirmed_retry() {
 
         let reply = controller
             .input_action(
-                point("recovery"),
+                InputRequest {
+                    action: point("recovery"),
+                    lease,
+                    socket: &mut panel,
+                    recovery: None,
+                },
                 Ok(&app),
                 geometry,
                 capture,
-                lease,
-                &mut panel,
-                None,
             )
             .await;
         assert_eq!(reply.structured_content.unwrap()["status"], "sent");
@@ -466,13 +474,18 @@ async fn geometry_change_after_pixel_preflight_revokes_the_grant() {
     let (_peer, mut socket) = UnixStream::pair().unwrap();
     let result = controller
         .input_action(
-            Action::Click(crate::input::Point {
-                session_id,
-                frame_id: "before-dialog".into(),
-                x: 50,
-                y: 50,
-                verification_region: None,
-            }),
+            InputRequest {
+                action: Action::Click(crate::input::Point {
+                    session_id,
+                    frame_id: "before-dialog".into(),
+                    x: 50,
+                    y: 50,
+                    verification_region: None,
+                }),
+                lease,
+                socket: &mut socket,
+                recovery: None,
+            },
             Ok(&app),
             |_| {
                 std::future::ready(Ok(FrameGeometry {
@@ -481,9 +494,6 @@ async fn geometry_change_after_pixel_preflight_revokes_the_grant() {
                 }))
             },
             || std::future::ready(test_capture()),
-            lease,
-            &mut socket,
-            None,
         )
         .await
         .structured_content
@@ -541,13 +551,18 @@ async fn final_activation_checks_expiry_and_dimensions_after_pointer_movement() 
         let (_peer, mut socket) = UnixStream::pair().unwrap();
         let result = controller
             .input_action(
-                Action::Click(crate::input::Point {
-                    session_id,
-                    frame_id: "before-dialog".into(),
-                    x: 50,
-                    y: 50,
-                    verification_region: None,
-                }),
+                InputRequest {
+                    action: Action::Click(crate::input::Point {
+                        session_id,
+                        frame_id: "before-dialog".into(),
+                        x: 50,
+                        y: 50,
+                        verification_region: None,
+                    }),
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |_| {
                     std::future::ready(Ok(FrameGeometry {
@@ -566,9 +581,6 @@ async fn final_activation_checks_expiry_and_dimensions_after_pointer_movement() 
                     });
                     std::future::ready(frame)
                 },
-                lease,
-                &mut socket,
-                None,
             )
             .await
             .structured_content
@@ -598,13 +610,18 @@ async fn revocation_during_final_capture_prevents_pointer_activation() {
     let (_peer, mut socket) = UnixStream::pair().unwrap();
     let result = controller
         .input_action(
-            Action::Click(crate::input::Point {
-                session_id,
-                frame_id: "before-dialog".into(),
-                x: 50,
-                y: 50,
-                verification_region: None,
-            }),
+            InputRequest {
+                action: Action::Click(crate::input::Point {
+                    session_id,
+                    frame_id: "before-dialog".into(),
+                    x: 50,
+                    y: 50,
+                    verification_region: None,
+                }),
+                lease,
+                socket: &mut socket,
+                recovery: None,
+            },
             Ok(&app),
             |_| {
                 std::future::ready(Ok(FrameGeometry {
@@ -620,9 +637,6 @@ async fn revocation_during_final_capture_prevents_pointer_activation() {
                 }
                 std::future::ready(test_capture())
             },
-            lease,
-            &mut socket,
-            None,
         )
         .await
         .structured_content
@@ -693,7 +707,12 @@ async fn send_test_input(
     };
     controller
         .input_action(
-            action,
+            InputRequest {
+                action,
+                lease,
+                socket,
+                recovery: None,
+            },
             Ok(app),
             |_| {
                 std::future::ready(Ok(FrameGeometry {
@@ -702,9 +721,6 @@ async fn send_test_input(
                 }))
             },
             || std::future::ready(test_capture()),
-            lease,
-            socket,
-            None,
         )
         .await
         .structured_content
@@ -791,7 +807,12 @@ async fn drag_rechecks_both_regions_against_one_capture_before_motion_and_press(
         let mut recovery = None;
         let response = controller
             .input_action(
-                drag(session_id),
+                InputRequest {
+                    action: drag(session_id),
+                    lease,
+                    socket: &mut socket,
+                    recovery: Some(&mut recovery),
+                },
                 Ok(&app),
                 |_| {
                     std::future::ready(Ok(FrameGeometry {
@@ -809,9 +830,6 @@ async fn drag_rechecks_both_regions_against_one_capture_before_motion_and_press(
                     };
                     std::future::ready(Ok((CaptureInfo::test_frame("compared", size), png.clone())))
                 },
-                lease,
-                &mut socket,
-                Some(&mut recovery),
             )
             .await
             .structured_content
@@ -873,7 +891,12 @@ async fn drag_waits_for_a_blinking_caret_to_restore_the_exact_frame() {
         let (_peer, mut socket) = UnixStream::pair().unwrap();
         let response = controller
             .input_action(
-                Action::Drag(request),
+                InputRequest {
+                    action: Action::Drag(request),
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |_| {
                     std::future::ready(Ok(FrameGeometry {
@@ -890,9 +913,6 @@ async fn drag_waits_for_a_blinking_caret_to_restore_the_exact_frame() {
                     }
                     std::future::ready(Ok(capture))
                 },
-                lease,
-                &mut socket,
-                None,
             )
             .await
             .structured_content
@@ -989,7 +1009,12 @@ async fn local_activity_during_drag_releases_before_returning_the_desktop_slot()
     let (_peer, mut socket) = UnixStream::pair().unwrap();
     let response = controller
         .input_action(
-            Action::Drag(request),
+            InputRequest {
+                action: Action::Drag(request),
+                lease,
+                socket: &mut socket,
+                recovery: None,
+            },
             Ok(app),
             |_| {
                 std::future::ready(Ok(FrameGeometry {
@@ -998,9 +1023,6 @@ async fn local_activity_during_drag_releases_before_returning_the_desktop_slot()
                 }))
             },
             || std::future::ready(test_capture()),
-            lease,
-            &mut socket,
-            None,
         )
         .await
         .structured_content
@@ -1264,7 +1286,12 @@ where
     };
     controller
         .input_action_observing(
-            Action::MoveAndClickVerified(verified_test_request(lease.session_id.clone())),
+            InputRequest {
+                action: Action::MoveAndClickVerified(verified_test_request(lease.session_id.clone())),
+                lease,
+                socket,
+                recovery: None,
+            },
             Ok(app),
             |needs_cursor| {
                 assert_eq!(
@@ -1277,15 +1304,12 @@ where
                 }))
             },
             || std::future::ready(test_capture()),
-            lease,
-            socket,
             lookup,
             |_, _| {
                 std::future::ready(Err(AccessibleTargetFailure::unavailable(
                     "This test uses a screenshot target.",
                 )))
             },
-            None,
         )
         .await
         .structured_content
@@ -1424,7 +1448,12 @@ async fn reference_checkbox_checks_before_motion_before_press_and_after_release(
             .unwrap();
         let output = controller
             .input_action_observing(
-                Action::ClickAccessible(click),
+                InputRequest {
+                    action: Action::ClickAccessible(click),
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |_| {
                     std::future::ready(Ok(FrameGeometry {
@@ -1435,8 +1464,6 @@ async fn reference_checkbox_checks_before_motion_before_press_and_after_release(
                 || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> {
                     panic!("semantic capture")
                 },
-                lease,
-                &mut socket,
                 |_| std::future::ready(Err("unexpected named lookup".to_owned())),
                 |selector, arrived| {
                     let AccessibleClickTarget::Reference(value, _) = selector else {
@@ -1458,7 +1485,6 @@ async fn reference_checkbox_checks_before_motion_before_press_and_after_release(
                     });
                     std::future::ready(Ok(target))
                 },
-                None,
             )
             .await
             .structured_content
@@ -1492,12 +1518,15 @@ async fn targeted_typing_stops_at_the_first_unit_after_field_focus_loss() {
     .unwrap();
     let result = controller
         .input_action_observing(
-            Action::TypeText(text),
+            InputRequest {
+                action: Action::TypeText(text),
+                lease,
+                socket: &mut socket,
+                recovery: None,
+            },
             Ok(&app),
             |_| std::future::ready(Err(anyhow::anyhow!("unexpected geometry"))),
             || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> { panic!("semantic capture") },
-            lease,
-            &mut socket,
             |_| std::future::ready(Err("unexpected named lookup".to_owned())),
             |selector, _| {
                 assert!(matches!(
@@ -1513,7 +1542,6 @@ async fn targeted_typing_stops_at_the_first_unit_after_field_focus_loss() {
                     ))
                 })
             },
-            None,
         )
         .await
         .structured_content
@@ -1560,18 +1588,20 @@ async fn targeted_typing_releases_input_on_interrupted_native_call_and_honors_ex
         let (_peer, mut socket) = UnixStream::pair().unwrap();
         let text = serde_json::from_value(json!({"session_id":lease.session_id, "target_ref":uuid::Uuid::new_v4().to_string(), "text":"ABC"})).unwrap();
         let request = controller.input_action_observing(
-            Action::TypeText(text),
+            InputRequest {
+                action: Action::TypeText(text),
+                lease,
+                socket: &mut socket,
+                recovery: None,
+            },
             Ok(&sink),
             |_| std::future::ready(Err(anyhow::anyhow!("unexpected geometry"))),
             || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> { panic!("semantic capture") },
-            lease,
-            &mut socket,
             |_| std::future::ready(Err("unexpected named lookup".to_owned())),
             |_, _| {
                 assert!(!independent_hold);
                 std::future::ready(Ok(test_accessible_target("/field")))
             },
-            None,
         );
         tokio::pin!(request);
         if !independent_hold {
@@ -1627,7 +1657,12 @@ async fn accessible_click_observes_its_target_live_and_uses_the_selected_pace() 
         let result_checks = std::cell::Cell::new(0);
         let reply = controller
             .input_action_observing(
-                Action::ClickAccessible(request),
+                InputRequest {
+                    action: Action::ClickAccessible(request),
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |needs_cursor| {
                     assert_eq!(needs_cursor, pace != InputPace::Immediate);
@@ -1639,8 +1674,6 @@ async fn accessible_click_observes_its_target_live_and_uses_the_selected_pace() 
                 || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> {
                     panic!("An accessible click must not capture a screenshot")
                 },
-                lease,
-                &mut socket,
                 |query| {
                     assert_eq!(query.name, "Opened");
                     assert_eq!(pace, InputPace::Slow);
@@ -1687,7 +1720,6 @@ async fn accessible_click_observes_its_target_live_and_uses_the_selected_pace() 
                     }
                     std::future::ready(Ok(test_accessible_target("/preview")))
                 },
-                None,
             )
             .await;
         let reply = reply.structured_content.unwrap();
@@ -1760,7 +1792,12 @@ async fn scoped_accessible_click_rejects_stale_or_different_native_focus_before_
         let lookups = std::cell::Cell::new(0);
         let response = controller
             .input_action_observing(
-                action,
+                InputRequest {
+                    action,
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |_| {
                     assert!(
@@ -1773,8 +1810,6 @@ async fn scoped_accessible_click_rejects_stale_or_different_native_focus_before_
                     }))
                 },
                 || std::future::ready(test_capture()),
-                lease,
-                &mut socket,
                 |_| std::future::ready(Err("unexpected result lookup".into())),
                 |selector, arrived| {
                     assert!(matches!(selector, AccessibleClickTarget::Control(_)));
@@ -1782,7 +1817,6 @@ async fn scoped_accessible_click_rejects_stale_or_different_native_focus_before_
                     lookups.set(lookups.get() + 1);
                     std::future::ready(Ok(test_accessible_target("/preview")))
                 },
-                None,
             )
             .await
             .structured_content
@@ -1833,7 +1867,12 @@ async fn accessible_click_does_not_activate_a_replacement_or_ambiguous_target() 
         let app = SimulatedApp::default();
         let reply = controller
             .input_action_observing(
-                request,
+                InputRequest {
+                    action: request,
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |_| {
                     std::future::ready(Ok(FrameGeometry {
@@ -1844,8 +1883,6 @@ async fn accessible_click_does_not_activate_a_replacement_or_ambiguous_target() 
                 || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> {
                     panic!("An accessible click must not capture a screenshot")
                 },
-                lease,
-                &mut socket,
                 |_| -> std::future::Ready<Result<ControlObservation, String>> {
                     panic!("No click result was requested")
                 },
@@ -1864,7 +1901,6 @@ async fn accessible_click_does_not_activate_a_replacement_or_ambiguous_target() 
                         Ok(test_accessible_target("/original"))
                     })
                 },
-                None,
             )
             .await;
         assert_eq!(reply.is_error, Some(true));
@@ -1970,7 +2006,12 @@ async fn verified_paced_click_rechecks_hover_and_observes_after_release() {
         let scans = std::cell::RefCell::new(Vec::new());
         let result = controller
             .input_action_observing(
-                Action::ClickVerified(verified_test_request(session_id)),
+                InputRequest {
+                    action: Action::ClickVerified(verified_test_request(session_id)),
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |needs_cursor| {
                     assert!(needs_cursor);
@@ -1993,8 +2034,6 @@ async fn verified_paced_click_rechecks_hover_and_observes_after_release() {
                     }
                     std::future::ready(Ok(capture))
                 },
-                lease,
-                &mut socket,
                 |query| {
                     assert_eq!(query.name, "Preview");
                     let mut scans = scans.borrow_mut();
@@ -2012,7 +2051,6 @@ async fn verified_paced_click_rechecks_hover_and_observes_after_release() {
                         "This test uses a screenshot target.",
                     )))
                 },
-                None,
             )
             .await
             .structured_content
@@ -2223,13 +2261,15 @@ async fn layout_change_during_pointer_travel_stops_before_button_down() {
     };
     let response = controller
         .input_action(
-            action,
+            InputRequest {
+                action,
+                lease,
+                socket: &mut socket,
+                recovery: None,
+            },
             Ok(sink),
             geometry,
             || std::future::ready(Ok((info.clone(), png.clone()))),
-            lease,
-            &mut socket,
-            None,
         )
         .await;
     let response = response.structured_content.unwrap();
@@ -2262,13 +2302,11 @@ async fn coordinate_click_checks_its_region_before_and_after_pointer_motion() {
         (Some(control), Some((50, 39)), 1, "not_activated"),
     ] {
         let (controller, session_id) = open_test_session();
-        let state = controller.state.lock().unwrap();
         let lease = Lease {
             session_id: session_id.clone(),
-            generation: state.generation,
+            generation: controller.state.lock().unwrap().generation,
             current: controller.generation.subscribe(),
         };
-        drop(state);
         let app = SimulatedApp::default();
         let (_peer, mut socket) = UnixStream::pair().unwrap();
         let (info, original_png) = test_capture().unwrap();
@@ -2293,7 +2331,12 @@ async fn coordinate_click_checks_its_region_before_and_after_pointer_motion() {
         });
         let result = controller
             .input_action(
-                click,
+                InputRequest {
+                    action: click,
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |_| {
                     std::future::ready(Ok(FrameGeometry {
@@ -2311,9 +2354,6 @@ async fn coordinate_click_checks_its_region_before_and_after_pointer_motion() {
                     };
                     std::future::ready(Ok((info.clone(), frame.clone())))
                 },
-                lease,
-                &mut socket,
-                None,
             )
             .await
             .structured_content
@@ -2609,13 +2649,15 @@ async fn x11_keyboard_requires_and_consumes_the_focused_frame() {
         };
         let result = controller
             .input_action(
-                action,
+                InputRequest {
+                    action,
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&keyboard),
                 |_| async { unreachable!() },
                 || async { unreachable!() },
-                lease,
-                &mut socket,
-                None,
             )
             .await;
         assert_eq!(result.structured_content.unwrap()["status"], expected);
@@ -2651,12 +2693,15 @@ async fn x11_keyboard_requires_and_consumes_the_focused_frame() {
         };
         let result = controller
             .input_action_observing(
-                action,
+                InputRequest {
+                    action,
+                    lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&keyboard),
                 |_| async { unreachable!() },
                 || async { unreachable!() },
-                lease,
-                &mut socket,
                 |_| async { unreachable!() },
                 |target, _| {
                     assert!(matches!(target, AccessibleClickTarget::Reference(token, ReferenceUse::InspectState) if token == reference));
@@ -2666,7 +2711,6 @@ async fn x11_keyboard_requires_and_consumes_the_focused_frame() {
                     target.focused = Some(focused);
                     std::future::ready(Ok(target))
                 },
-                None,
             )
             .await;
         let data = result.structured_content.unwrap();

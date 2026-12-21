@@ -973,7 +973,12 @@ async fn paced_input_supersedes_pending_descriptions_and_blocks_mid_gesture_capt
             };
             let captures = Cell::new(0);
             let mut input = Box::pin(controller.input_action(
-                action,
+                InputRequest {
+                    action,
+                    lease: input_lease,
+                    socket: &mut socket,
+                    recovery: None,
+                },
                 Ok(&app),
                 |_| {
                     std::future::ready(Ok(FrameGeometry {
@@ -985,9 +990,6 @@ async fn paced_input_supersedes_pending_descriptions_and_blocks_mid_gesture_capt
                     captures.set(captures.get() + 1);
                     std::future::ready(frame())
                 },
-                input_lease,
-                &mut socket,
-                None,
             ));
             tokio::select! {
                 _ = &mut input => panic!("Input completed before app release"),

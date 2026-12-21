@@ -118,8 +118,10 @@ fn broad_context_changed(before: &RgbImage, after: &RgbImage) -> bool {
                     continue;
                 }
                 changed += old
-                    .chunks_exact(3)
-                    .zip(new.chunks_exact(3))
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .zip(new.as_chunks::<3>().0)
                     .filter(|(old, new)| {
                         old[0].abs_diff(new[0]) >= CHANNEL_DELTA
                             || old[1].abs_diff(new[1]) >= CHANNEL_DELTA

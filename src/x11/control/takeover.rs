@@ -300,7 +300,7 @@ impl Takeover {
         match event {
             Event::XinputRawKeyPress(e) | Event::XinputRawKeyRelease(e) => {
                 let code = u8::try_from(e.detail).context("Invalid X11 key code")?;
-                let value = if e.event_type == u16::from(xinput::RAW_KEY_RELEASE_EVENT) {
+                let value = if e.event_type == xinput::RAW_KEY_RELEASE_EVENT {
                     0
                 } else if u32::from(e.flags) & u32::from(xinput::KeyEventFlags::KEY_REPEAT) != 0 {
                     2
@@ -319,7 +319,7 @@ impl Takeover {
             Event::XinputRawButtonPress(e) | Event::XinputRawButtonRelease(e) => {
                 let code =
                     u16::from(u8::try_from(e.detail).context("Invalid X11 button code")?) + 256;
-                let value = if e.event_type == u16::from(xinput::RAW_BUTTON_RELEASE_EVENT) {
+                let value = if e.event_type == xinput::RAW_BUTTON_RELEASE_EVENT {
                     0
                 } else {
                     1
