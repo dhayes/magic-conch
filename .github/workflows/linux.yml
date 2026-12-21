@@ -32,6 +32,24 @@ permissions:
   contents: read
 
 jobs:
+  contracts:
+    name: Default MCP contracts and formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Test the status-only and fixture adapters without desktop features
+        run: cargo +stable test --locked
+      - name: Lint the default targets
+        run: cargo +stable clippy --locked --all-targets
+      - name: Check Rust formatting and show a patch on failure
+        if: always()
+        run: |
+          cargo +stable fmt --all
+          git diff --exit-code -- '*.rs'
+
   desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
