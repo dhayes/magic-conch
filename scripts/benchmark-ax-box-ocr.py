@@ -2,16 +2,14 @@
 """Compare exact OCR labels using a contact sheet of all annotated candidates per screenshot."""
 
 import argparse
-import csv
-import io
 import json
-import os
 from statistics import median
 import subprocess
 from time import perf_counter
 
 from PIL import Image, ImageOps
 
+from benchmark_ocr import find_spans, parse_words, read_tsv
 import ocr_candidate_boxes as bench
 
 
@@ -49,51 +47,19 @@ def contact_sheet(source, boxes):
 
 
 def matched_controls(tsv, regions, query):
-    lines = {}
-    for word in csv.DictReader(
-        io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE
-    ):
-        if word["level"] != "5" or not word["text"]:
-            continue
-        x, y = int(word["left"]), int(word["top"])
-        right, bottom = x + int(word["width"]), y + int(word["height"])
-        key = next(
-            (
-                key
-                for key, x0, y0, x1, y1 in regions
-                if x0 <= x and y0 <= y and right <= x1 and bottom <= y1
-            ),
-            None,
-        )
-        line = tuple(word[k] for k in ("page_num", "block_num", "par_num", "line_num"))
-        # Words crossing the gutter stay as barriers between neighboring words.
-        lines.setdefault(line, []).append((key, word["text"]))
-
-    wanted = query.split()
-    hits = set()
-    for words in lines.values():
-        for start in range(len(words) - len(wanted) + 1):
-            span = words[start : start + len(wanted)]
-            key = span[0][0]
-            if key is not None and all(item[0] == key for item in span):
-                if [item[1] for item in span] == wanted:
-                    hits.add(key)
-    return sorted(hits)
+    # The contact sheet has disjoint tiles. A phrase is local to a control
+    # only when its entire bounding box fits inside that tile, gutters excluded.
+    return sorted({
+        key
+        for left, top, right, bottom in find_spans(parse_words(tsv), query)
+        for key, x0, y0, x1, y1 in regions
+        if x0 <= left and y0 <= top and right <= x1 and bottom <= y1
+    })
 
 
-def recognize(source, boxes, query, env):
+def recognize(source, boxes, query):
     sheet, regions = contact_sheet(source, boxes)
-    image = io.BytesIO()
-    sheet.save(image, format="PNG")
-    tsv = subprocess.run(
-        ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "6", "tsv"],
-        input=image.getvalue(),
-        capture_output=True,
-        check=True,
-        env=env,
-        timeout=30,
-    )
-    return matched_controls(tsv.stdout.decode(), regions, query)
+    return matched_controls(read_tsv(sheet, psm=6, timeout=30), regions, query)
 
 
 def main():
@@ -107,7 +73,6 @@ def main():
         json.loads(line) for line in bench.FULL_FRAME_RESULTS.read_text().splitlines()
     ]
     baseline = {row["case"]: row for row in old_rows if "case" in row}
-    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
     bench.emit(
         {
             "experiment": "annotation_candidate_bounds",
@@ -133,7 +98,7 @@ def main():
         for _ in range(args.samples):
             start = perf_counter()
             with Image.open(bench.FIXTURES / case["image"]) as source:
-                hits = recognize(bench.visible_rgb(source), case["boxes"], query, env)
+                hits = recognize(bench.visible_rgb(source), case["boxes"], query)
             times.append((perf_counter() - start) * 1000)
             predictions.append(hits)
         if any(result != predictions[0] for result in predictions):

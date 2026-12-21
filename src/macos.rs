@@ -1,3 +1,7 @@
+mod input;
+pub(crate) use self::input::{Click, KeyPress, PointerMove, Scroll, TypeText};
+use self::input::{PointerStep, TextStep};
+
 #[cfg(target_os = "macos")]
 mod peer;
 #[cfg(target_os = "macos")]
@@ -9,7 +13,6 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rmcp::model::{CallToolResult, ContentBlock};
-use rmcp::schemars::{self, JsonSchema};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::{
@@ -19,7 +22,6 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::keyboard_input::{NamedKey, validate_text};
 use crate::natural::{GroundingFrame, VisionBudget};
 use crate::observation::VisualRequest;
 use crate::ollama::Ollama;
@@ -66,161 +68,11 @@ impl Request {
     }
 }
 
-#[derive(Deserialize, serde::Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct KeyPress {
-    /// Session ID from a fresh screenshot taken with the target app focused.
-    session_id: String,
-    /// Frame ID from that screenshot, usable for one key press.
-    frame_id: String,
-    key: NamedKey,
-    #[schemars(skip)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    expected_focus_ref: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct TypeText {
-    /// Session ID from a fresh screenshot of the focused app.
-    session_id: String,
-    /// Frame ID from that screenshot.
-    frame_id: String,
-    /// Literal text, up to 256 Unicode characters. Line breaks use Return.
-    text: String,
-    #[schemars(skip)]
-    expected_focus_ref: Option<String>,
-}
-
-#[derive(Clone, Deserialize, serde::Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PointerMove {
-    /// Session ID from a fresh screenshot of the display.
-    session_id: String,
-    /// Frame ID from that screenshot.
-    frame_id: String,
-    /// Zero-based horizontal screenshot pixel.
-    x: u32,
-    /// Zero-based vertical screenshot pixel.
-    y: u32,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Click {
-    #[serde(flatten)]
-    target: PointerMove,
-    /// Optional pixel region covering the target and its identifying context.
-    verification_region: Option<crate::verification::Region>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Scroll {
-    #[serde(flatten)]
-    target: PointerMove,
-    /// Optional pixel region covering the target and its identifying context.
-    verification_region: Option<crate::verification::Region>,
-    /// Number of lines, from -24 to 24 excluding zero. Positive means down or right.
-    steps: i32,
-    axis: ScrollAxis,
-}
-
-#[derive(Clone, Copy, Deserialize, serde::Serialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum ScrollAxis {
-    Vertical,
-    Horizontal,
-}
-
-#[derive(Clone, Copy, serde::Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum PointerGesture {
-    Click,
-    Scroll { axis: ScrollAxis, steps: i32 },
-}
-
-#[derive(serde::Serialize)]
-struct PointerStep {
-    #[serde(flatten)]
-    target: PointerMove,
-    action_id: String,
-    first: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    gesture: Option<PointerGesture>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    verification_region: Option<crate::verification::Region>,
-}
-
 #[derive(Clone, serde::Serialize)]
 struct PointerCommit {
     session_id: String,
     action_id: String,
     return_hover_frame: bool,
-}
-
-enum PointerActivation {
-    Move,
-    Gesture(PointerGesture, Option<crate::verification::Region>),
-}
-
-#[derive(Default)]
-struct PointerProgress {
-    moved: bool,
-    committing: bool,
-    recovery: Option<Frame>,
-}
-
-impl PointerProgress {
-    fn click_result(self, result: Result<(), PanelError>) -> CallToolResult {
-        let Err(error) = result else {
-            return CallToolResult::structured(json!({
-                "status": "sent", "pointer_motion": "dispatched", "input_dispatch": "dispatched",
-            }));
-        };
-        let motion = if self.moved {
-            "dispatched"
-        } else if error.outcome_unknown {
-            "unknown"
-        } else {
-            "not_dispatched"
-        };
-        let status = if error.outcome_unknown {
-            "outcome_unknown"
-        } else if self.moved {
-            "not_activated"
-        } else {
-            "rejected_before_dispatch"
-        };
-        let mut fields = json!({
-            "status": status, "message": error.message, "pointer_motion": motion,
-            "input_dispatch": if self.committing && error.outcome_unknown { "unknown" } else { "not_dispatched" },
-            "observe_before_retry": self.moved || error.outcome_unknown,
-        });
-        if let Some(frame) = self.recovery {
-            fields["recovery_frame"] = json!({
-                "source": "monitor", "session_id": frame.session_id, "frame_id": frame.id,
-                "pixel_size": frame.size, "input_eligible": true, "pointer_eligible": true, "keyboard_eligible": false,
-            });
-            let mut response = CallToolResult::structured_error(fields);
-            response
-                .content
-                .push(ContentBlock::image(STANDARD.encode(frame.png), "image/png"));
-            response
-        } else {
-            CallToolResult::structured_error(fields)
-        }
-    }
-}
-
-#[derive(serde::Serialize)]
-struct TextStep {
-    session_id: String,
-    frame_id: String,
-    action_id: String,
-    first: bool,
-    last: bool,
-    character: char,
 }
 
 #[derive(Clone, Copy, Deserialize, serde::Serialize)]
@@ -320,76 +172,51 @@ pub(crate) async fn cancellable_input<F: Future<Output = CallToolResult>>(
     tokio::pin!(work);
     tokio::select! {
         biased;
-        _ = cancelled => {
-            let submitted = action.0.cancel();
-            if submitted {
-                // Keep the input slot until the panel has drained any forwarded command.
-                let drained = work.await;
-                if let Some(mut progress) = drained.structured_content {
-                    if let Some(count) = progress.get("characters_sent").and_then(|n| n.as_u64()) {
-                        progress["characters_confirmed"] = json!(count);
-                        progress["characters_requested"] = json!(count);
-                        progress["current_character_uncertain"] = json!(false);
-                    }
-                    if let Some(fields) = progress.as_object_mut() && fields.contains_key("pointer_motion") {
-                        if fields.remove("recovery_frame").is_some() {
-                            progress["message"] = json!("The target changed. Input was cancelled before the recovery frame was delivered.");
-                        }
-                        progress["cancelled"] = json!(true);
-                        progress["observe_before_retry"] = json!(true);
-                        return CallToolResult::structured_error(progress);
-                    }
-                    if progress.get("characters_confirmed").is_some() || progress.get("scroll_steps_confirmed").is_some() {
-                        progress["cancelled"] = json!(true);
-                        if progress["status"] == "sent" { progress["observe_before_retry"] = json!(true); }
-                        return CallToolResult::structured_error(progress);
-                    }
-                }
-                PanelError {
-                    message: "Input cancelled after submission.".into(),
-                    outcome_unknown: true,
-                    scroll_progress: None,
-                }.into_tool_result()
-            } else {
-                CallToolResult::structured_error(json!({
-                    "status": "rejected_before_dispatch",
-                    "message": "Input cancelled before submission.",
-                    "observe_before_retry": false,
-                }))
-            }
-        }
-        response = &mut work => response,
+        _ = cancelled => {}
+        response = &mut work => return response,
     }
+    if !action.0.cancel() {
+        return CallToolResult::structured_error(json!({
+            "status": "rejected_before_dispatch",
+            "message": "Input cancelled before submission.",
+            "observe_before_retry": false,
+        }));
+    }
+
+    // Drain the submitted step before releasing the input slot. Preserve the
+    // native receipt, but never offer a recovery image after cancellation.
+    let Some(mut progress) = work.await.structured_content else {
+        return PanelError {
+            message: "Input cancelled after submission.".into(),
+            outcome_unknown: true,
+        }
+        .into_tool_result();
+    };
+    if let Some(count) = progress.get("characters_sent").and_then(|n| n.as_u64()) {
+        progress["characters_confirmed"] = json!(count);
+        progress["characters_requested"] = json!(count);
+        progress["current_character_uncertain"] = json!(false);
+    }
+    if progress
+        .as_object_mut()
+        .is_some_and(|fields| fields.remove("recovery_frame").is_some())
+    {
+        progress["message"] = json!(
+            "The target changed. Input was cancelled before the recovery frame was delivered."
+        );
+    }
+    progress["cancelled"] = json!(true);
+    progress["observe_before_retry"] = json!(true);
+    CallToolResult::structured_error(progress)
 }
 
 struct PanelError {
     message: String,
     outcome_unknown: bool,
-    scroll_progress: Option<(u32, u32)>,
 }
 
 impl PanelError {
-    fn with_scroll_progress(mut self, sent: u32, total: u32) -> Self {
-        self.scroll_progress = Some((sent, total));
-        self.message = format!("Confirmed {sent} of {total} scroll steps. {}", self.message);
-        self
-    }
-
     fn into_tool_result(self) -> CallToolResult {
-        if let Some((sent, total)) = self.scroll_progress {
-            let status = if self.outcome_unknown {
-                "outcome_unknown"
-            } else if sent > 0 {
-                "partially_sent"
-            } else {
-                "rejected_before_dispatch"
-            };
-            return CallToolResult::structured_error(
-                json!({"status":status,"scroll_steps_confirmed":sent,
-                "scroll_steps_requested":total,"current_dispatch_uncertain":self.outcome_unknown,
-                "observe_before_retry":sent > 0 || self.outcome_unknown,"message":self.message}),
-            );
-        }
         if self.outcome_unknown {
             return CallToolResult::structured_error(json!({
                 "status": "outcome_unknown",
@@ -406,7 +233,6 @@ impl From<String> for PanelError {
         Self {
             message,
             outcome_unknown: false,
-            scroll_progress: None,
         }
     }
 }
@@ -890,268 +716,6 @@ impl Desktop {
         CallToolResult::structured(result)
     }
 
-    pub(crate) async fn press_key(&self, press: KeyPress, action: InputAction) -> CallToolResult {
-        if press.expected_focus_ref.is_some() {
-            return unsupported_expected_focus();
-        }
-        if uuid::Uuid::parse_str(&press.session_id).is_err()
-            || uuid::Uuid::parse_str(&press.frame_id).is_err()
-        {
-            return tool_error("Use the session ID and frame ID from a fresh screenshot.");
-        }
-        let Ok(_input) = self.input.try_lock() else {
-            return tool_error("Another input action is in progress.");
-        };
-        match self.request_input(Request::PressKey(press), &action).await {
-            Ok(Observation::InputSent(None)) => {
-                CallToolResult::structured(json!({"status": "sent"}))
-            }
-            Ok(Observation::Disconnected(_)) => {
-                tool_error("Start a sharing session with keyboard input enabled.")
-            }
-            Ok(_) => tool_error("The sharing panel returned an unexpected response."),
-            Err(error) => error.into_tool_result(),
-        }
-    }
-
-    pub(crate) async fn type_text(&self, text: TypeText, action: InputAction) -> CallToolResult {
-        if text.expected_focus_ref.is_some() {
-            return unsupported_expected_focus();
-        }
-        if let Err(message) = validate_text(&text.text) {
-            return tool_error(message);
-        }
-        if uuid::Uuid::parse_str(&text.session_id).is_err()
-            || uuid::Uuid::parse_str(&text.frame_id).is_err()
-        {
-            return tool_error("Use the session ID and frame ID from a fresh screenshot.");
-        }
-        let Ok(_input) = self.input.try_lock() else {
-            return tool_error("Another input action is in progress.");
-        };
-        let characters = text.text.chars().count();
-        let action_id = action.id.to_string();
-        let mut rng = fastrand::Rng::new();
-        for (sent, character) in text.text.chars().enumerate() {
-            let last = sent + 1 == characters;
-            let result = self
-                .request_input(
-                    Request::TextStep(TextStep {
-                        session_id: text.session_id.clone(),
-                        frame_id: text.frame_id.clone(),
-                        action_id: action_id.clone(),
-                        first: sent == 0,
-                        last,
-                        character,
-                    }),
-                    &action,
-                )
-                .await;
-            let pace = match result {
-                Ok(Observation::InputSent(Some(pace))) => pace,
-                other => {
-                    let reason = match other {
-                        Ok(Observation::Disconnected(_)) => "Keyboard sharing disconnected.".into(),
-                        Err(error) => error,
-                        _ => "The sharing panel returned an unexpected reply.".into(),
-                    };
-                    let status = if reason.outcome_unknown {
-                        "outcome_unknown"
-                    } else if sent > 0 {
-                        "partially_sent"
-                    } else {
-                        "rejected_before_dispatch"
-                    };
-                    return CallToolResult::structured_error(json!({
-                        "status": status, "characters_confirmed": sent, "characters_requested": characters,
-                        "current_character_uncertain": reason.outcome_unknown,
-                        "observe_before_retry": sent > 0 || reason.outcome_unknown,
-                        "message": format!("Confirmed {sent} of {characters} characters. {}", reason.message),
-                    }));
-                }
-            };
-            if !last {
-                action.delay(pace.gap(character, &mut rng)).await;
-            }
-        }
-        CallToolResult::structured(json!({"status": "sent", "characters_sent": characters}))
-    }
-
-    pub(crate) async fn move_pointer(
-        &self,
-        target: PointerMove,
-        action: InputAction,
-    ) -> CallToolResult {
-        match self
-            .pointer_action(
-                target,
-                PointerActivation::Move,
-                &action,
-                &mut PointerProgress::default(),
-            )
-            .await
-        {
-            Ok(()) => CallToolResult::structured(json!({"status": "sent"})),
-            Err(error) => error.into_tool_result(),
-        }
-    }
-
-    pub(crate) async fn click(&self, request: Click, action: InputAction) -> CallToolResult {
-        let mut progress = PointerProgress::default();
-        let result = self
-            .pointer_action(
-                request.target,
-                PointerActivation::Gesture(PointerGesture::Click, request.verification_region),
-                &action,
-                &mut progress,
-            )
-            .await;
-        progress.click_result(result)
-    }
-
-    pub(crate) async fn scroll(&self, request: Scroll, action: InputAction) -> CallToolResult {
-        if !(-24..=24).contains(&request.steps) || request.steps == 0 {
-            return tool_error("Scroll steps must be between -24 and 24 and cannot be zero.");
-        }
-        let gesture = PointerGesture::Scroll {
-            axis: request.axis,
-            steps: request.steps,
-        };
-        match self
-            .pointer_action(
-                request.target,
-                PointerActivation::Gesture(gesture, request.verification_region),
-                &action,
-                &mut PointerProgress::default(),
-            )
-            .await
-        {
-            Ok(()) => CallToolResult::structured(
-                json!({"status": "sent", "scroll_steps_confirmed":request.steps.unsigned_abs(), "scroll_steps_requested":request.steps.unsigned_abs(), "current_dispatch_uncertain":false}),
-            ),
-            Err(error) => error.into_tool_result(),
-        }
-    }
-
-    async fn pointer_action(
-        &self,
-        target: PointerMove,
-        activation: PointerActivation,
-        action: &InputAction,
-        progress: &mut PointerProgress,
-    ) -> Result<(), PanelError> {
-        if uuid::Uuid::parse_str(&target.session_id).is_err()
-            || uuid::Uuid::parse_str(&target.frame_id).is_err()
-        {
-            return Err("Use the session ID and frame ID from a fresh screenshot.".into());
-        }
-        let Ok(_input) = self.input.try_lock() else {
-            return Err("Another input action is in progress.".into());
-        };
-        let action_id = action.id.to_string();
-        let (gesture, region) = match activation {
-            PointerActivation::Gesture(gesture, region) => (Some(gesture), region),
-            PointerActivation::Move => (None, None),
-        };
-        for step in 0..120 {
-            match self
-                .request_input(
-                    Request::PointerStep(PointerStep {
-                        target: target.clone(),
-                        action_id: action_id.clone(),
-                        first: step == 0,
-                        gesture,
-                        verification_region: region,
-                    }),
-                    action,
-                )
-                .await
-            {
-                Ok(Observation::InputMoving) => {
-                    progress.moved = true;
-                    action.delay(Duration::from_millis(16)).await;
-                }
-                Ok(Observation::InputSent(None)) => {
-                    progress.moved = true;
-                    if let Some(gesture) = gesture {
-                        // Give Quartz a run-loop turn to deliver the final move and hover state.
-                        action.delay(Duration::from_millis(25)).await;
-                        let commit = PointerCommit {
-                            session_id: target.session_id,
-                            action_id,
-                            return_hover_frame: matches!(gesture, PointerGesture::Click),
-                        };
-                        self.commit_pointer(commit, gesture, action, progress)
-                            .await?;
-                    }
-                    return Ok(());
-                }
-                Ok(Observation::Disconnected(_)) => {
-                    return Err("Pointer sharing disconnected.".into());
-                }
-                Ok(_) => return Err("The sharing panel returned an unexpected reply.".into()),
-                Err(message) => return Err(message),
-            }
-        }
-        Err("Pointer movement did not finish. Take a fresh screenshot before retrying.".into())
-    }
-
-    async fn commit_pointer(
-        &self,
-        commit: PointerCommit,
-        gesture: PointerGesture,
-        action: &InputAction,
-        progress: &mut PointerProgress,
-    ) -> Result<(), PanelError> {
-        match self
-            .request_input(Request::VerifyPointer(commit.clone()), action)
-            .await?
-        {
-            Observation::InputSent(None) => {}
-            Observation::Disconnected(_) => return Err("Pointer sharing disconnected.".into()),
-            _ => return Err("The sharing panel returned an unexpected verification reply.".into()),
-        }
-        let limit = match gesture {
-            PointerGesture::Click => 1,
-            PointerGesture::Scroll { steps, .. } => steps.unsigned_abs(),
-        };
-        for sent in 0..limit {
-            progress.committing = true;
-            let reason = match self
-                .request_input(Request::CommitPointer(commit.clone()), action)
-                .await
-            {
-                Ok(Observation::InputSent(None)) => return Ok(()),
-                Ok(Observation::HoverChanged(frame)) => {
-                    progress.recovery = Some(frame);
-                    return Err("The target changed after moving. Inspect the returned frame before retrying.".into());
-                }
-                Ok(Observation::InputScrolling(
-                    pace @ (InputPace::Natural | InputPace::NaturalFast | InputPace::Slow),
-                )) if sent + 1 < limit => {
-                    let gap = match pace {
-                        InputPace::Slow => 110,
-                        _ => 55,
-                    };
-                    action.delay(Duration::from_millis(gap)).await;
-                    continue;
-                }
-                Ok(Observation::Disconnected(_)) => "Pointer sharing disconnected.".into(),
-                Ok(_) => PanelError {
-                    message: "The sharing panel returned an unexpected pointer reply.".into(),
-                    outcome_unknown: true,
-                    scroll_progress: None,
-                },
-                Err(error) => error,
-            };
-            return Err(match gesture {
-                PointerGesture::Click => reason,
-                PointerGesture::Scroll { .. } => reason.with_scroll_progress(sent, limit),
-            });
-        }
-        Err("The pointer action did not finish.".into())
-    }
-
     async fn frame(&self, request: Request) -> Result<Frame, PanelError> {
         match self.request(request).await? {
             Observation::Frame(frame) => Ok(frame),
@@ -1194,7 +758,7 @@ impl Desktop {
             })?;
         receive.await.map_err(|_| PanelError {
             outcome_unknown: sends_input,
-            .."The sharing panel is unavailable.".into()
+            message: "The sharing panel is unavailable.".into(),
         })?
     }
 }
@@ -1358,12 +922,11 @@ impl Panel {
         if !matches!(write, Ok(Ok(()))) {
             return Err(PanelError {
                 outcome_unknown: sends_input,
-                ..if write.is_err() {
-                    timed_out
+                message: if write.is_err() {
+                    timed_out.into()
                 } else {
-                    unavailable
-                }
-                .into()
+                    unavailable.into()
+                },
             });
         }
         let closed = if sends_input {
@@ -1397,7 +960,6 @@ impl Panel {
         Err(PanelError {
             message,
             outcome_unknown: sends_input,
-            scroll_progress: None,
         })
     }
 
@@ -1639,12 +1201,17 @@ fn tool_error(message: impl Into<String>) -> CallToolResult {
     CallToolResult::error(vec![ContentBlock::text(message.into())])
 }
 
-fn unsupported_expected_focus() -> CallToolResult {
-    CallToolResult::structured_error(json!({
-        "status": "rejected_before_dispatch",
-        "message": "Post-input focus verification is unavailable on macOS.",
-        "observe_before_retry": false,
-    }))
+#[cfg(test)]
+fn test_desktop() -> (Desktop, mpsc::Receiver<Pending>) {
+    let (requests, pending) = mpsc::channel(4);
+    let desktop = Desktop {
+        requests,
+        input: Arc::new(Mutex::new(())),
+        vision_budget: VisionBudget::default(),
+        shutdown: watch::channel(false).0,
+        worker: Arc::new(Mutex::new(None)),
+    };
+    (desktop, pending)
 }
 
 #[cfg(test)]
@@ -1683,14 +1250,7 @@ mod tests {
 
     #[tokio::test]
     async fn revoked_inspection_discards_labels_before_delivery() {
-        let (requests, mut pending) = mpsc::channel::<Pending>(4);
-        let desktop = Desktop {
-            requests,
-            input: Arc::new(Mutex::new(())),
-            vision_budget: VisionBudget::default(),
-            shutdown: watch::channel(false).0,
-            worker: Arc::new(Mutex::new(None)),
-        };
+        let (desktop, mut pending) = test_desktop();
         let panel = tokio::spawn(async move {
             for (step, wire) in [
                 json!({"status":"connected","session_id":"view-only","inspection_trusted":true}),
@@ -1832,90 +1392,9 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_acknowledgement_is_uncertain_only_for_the_submitted_phase() {
-        for (moved, committing, motion, activation) in [
-            (false, false, "unknown", "not_dispatched"),
-            (true, false, "dispatched", "not_dispatched"),
-            (true, true, "dispatched", "unknown"),
-        ] {
-            let progress = PointerProgress {
-                moved,
-                committing,
-                recovery: None,
-            };
-            let error = PanelError {
-                outcome_unknown: true,
-                .."Panel closed".into()
-            };
-            let fields = progress
-                .click_result(Err(error))
-                .structured_content
-                .unwrap();
-            assert_eq!(fields["status"], "outcome_unknown");
-            assert_eq!(fields["pointer_motion"], motion);
-            assert_eq!(fields["input_dispatch"], activation);
-            assert!(fields.get("recovery_frame").is_none());
-        }
-    }
-
-    #[test]
     fn rejects_non_png_data() {
         let screenshot = br#"{"status":"connected","session_id":"session","png":"YWJj"}"#;
         assert!(decode_reply(Request::Screenshot, screenshot).is_err());
-    }
-
-    #[tokio::test]
-    async fn typed_progress_distinguishes_rejection_and_lost_acknowledgement() {
-        for (count, unknown, status) in [
-            (0, false, "rejected_before_dispatch"),
-            (1, false, "partially_sent"),
-            (1, true, "outcome_unknown"),
-        ] {
-            let (requests, mut pending) = mpsc::channel::<Pending>(4);
-            let desktop = Desktop {
-                requests,
-                input: Arc::new(Mutex::new(())),
-                vision_budget: VisionBudget::default(),
-                shutdown: watch::channel(false).0,
-                worker: Arc::new(Mutex::new(None)),
-            };
-            let worker = tokio::spawn(async move {
-                for _ in 0..count {
-                    let event = pending.recv().await.unwrap();
-                    assert!(matches!(event.request, Request::TextStep(_)));
-                    assert!(
-                        event
-                            .result
-                            .send(Ok(Observation::InputSent(Some(InputPace::Immediate))))
-                            .is_ok()
-                    );
-                }
-                let event = pending.recv().await.unwrap();
-                assert!(
-                    event
-                        .result
-                        .send(Err(PanelError {
-                            message: "fixture interruption".into(),
-                            outcome_unknown: unknown,
-                            scroll_progress: None
-                        }))
-                        .is_ok()
-                );
-            });
-            let input = TypeText {
-                session_id: uuid::Uuid::new_v4().to_string(),
-                frame_id: uuid::Uuid::new_v4().to_string(),
-                text: "ab".into(),
-                expected_focus_ref: None,
-            };
-            let result = desktop.type_text(input, InputAction::new()).await;
-            let fields = result.structured_content.unwrap();
-            assert_eq!(fields["characters_confirmed"], count);
-            assert_eq!(fields["current_character_uncertain"], unknown);
-            assert_eq!(fields["observe_before_retry"], unknown || count > 0);
-            assert_eq!(fields["status"], status);
-            worker.await.unwrap();
-        }
     }
 
     #[tokio::test]
@@ -1937,14 +1416,7 @@ mod tests {
             );
             axum::serve(listener, route).await.unwrap();
         });
-        let (requests, mut pending) = mpsc::channel::<Pending>(4);
-        let desktop = Desktop {
-            requests,
-            input: Arc::new(Mutex::new(())),
-            vision_budget: VisionBudget::default(),
-            shutdown: watch::channel(false).0,
-            worker: Arc::new(Mutex::new(None)),
-        };
+        let (desktop, mut pending) = test_desktop();
         let panel = tokio::spawn(async move {
             let opaque = |revision| json!({"status":"connected","session_id":"grant","local_descriptions_enabled":true,"model_revision":revision});
             let initial = opaque("a");
@@ -1998,61 +1470,6 @@ mod tests {
         return super::peer::process_instance(std::process::id()).unwrap();
         #[cfg(not(target_os = "macos"))]
         return 1;
-    }
-
-    #[test]
-    fn unsupported_safety_fields_are_rejected_for_mac_input() {
-        let mut key = json!({"session_id":"s","frame_id":"f","key":"enter"});
-        key["idempotency_key"] = json!("request-1");
-        assert!(serde_json::from_value::<KeyPress>(key).is_err());
-        let click = json!({"session_id":"s","frame_id":"f","x":1,"y":2});
-        assert!(serde_json::from_value::<Click>(click.clone()).is_ok());
-        let mut unsupported = click;
-        unsupported["expected_result"] = json!({});
-        assert!(serde_json::from_value::<Click>(unsupported).is_err());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn expected_focus_is_rejected_before_mac_keyboard_input_is_queued() {
-        let (requests, mut pending) = mpsc::channel::<Pending>(4);
-        let desktop = Desktop {
-            requests,
-            input: Arc::new(Mutex::new(())),
-            vision_budget: VisionBudget::default(),
-            shutdown: watch::channel(false).0,
-            worker: Arc::new(Mutex::new(None)),
-        };
-        let mut args = json!({
-            "session_id": uuid::Uuid::new_v4().to_string(),
-            "frame_id": uuid::Uuid::new_v4().to_string(),
-            "key": "enter",
-        });
-        let original: KeyPress = serde_json::from_value(args.clone()).unwrap();
-        assert_eq!(json!(original), args);
-
-        args["expected_focus_ref"] = json!(uuid::Uuid::new_v4().to_string());
-        let key = serde_json::from_value(args.clone()).unwrap();
-        args.as_object_mut().unwrap().remove("key");
-        args["text"] = json!("one");
-        let text = serde_json::from_value(args).unwrap();
-        let replies = tokio::time::timeout(Duration::from_secs(1), async {
-            [
-                desktop.press_key(key, InputAction::new()).await,
-                desktop.type_text(text, InputAction::new()).await,
-            ]
-        })
-        .await
-        .expect("focus verification requests must not wait for the panel");
-        for reply in replies {
-            assert_eq!(reply.is_error, Some(true));
-            let fields = reply.structured_content.unwrap();
-            assert_eq!(fields["status"], "rejected_before_dispatch");
-            assert_eq!(fields["observe_before_retry"], false);
-        }
-        assert!(matches!(
-            pending.try_recv(),
-            Err(mpsc::error::TryRecvError::Empty)
-        ));
     }
 
     #[test]
@@ -2129,14 +1546,7 @@ mod tests {
             );
             axum::serve(listener, router).await.unwrap();
         });
-        let (requests, mut pending) = mpsc::channel::<Pending>(4);
-        let desktop = Desktop {
-            requests,
-            input: Arc::new(Mutex::new(())),
-            vision_budget: VisionBudget::default(),
-            shutdown: watch::channel(false).0,
-            worker: Arc::new(Mutex::new(None)),
-        };
+        let (desktop, mut pending) = test_desktop();
         let panel = tokio::spawn(async move {
             for (delivery_session, delivery_revision) in [
                 ("session", "initial"),
@@ -2240,14 +1650,7 @@ mod tests {
             );
             axum::serve(listener, router).await.unwrap();
         });
-        let (requests, mut pending) = mpsc::channel::<Pending>(4);
-        let desktop = Desktop {
-            requests,
-            input: Arc::new(Mutex::new(())),
-            vision_budget: VisionBudget::default(),
-            shutdown: watch::channel(false).0,
-            worker: Arc::new(Mutex::new(None)),
-        };
+        let (desktop, mut pending) = test_desktop();
         // Fixture PNG is 480 × 300. A 999..1000 box collapses in that preview.
         let sizes = [(960u32, 600u32), (1920, 1200), (3840, 2400), (1621, 1013)];
         let panel = tokio::spawn(async move {

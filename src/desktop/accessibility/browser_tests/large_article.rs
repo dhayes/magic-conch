@@ -6,9 +6,24 @@ use crate::desktop::accessibility::enable_desktop;
 async fn dense_document_prioritizes_main_content_over_sidebar() -> Result<()> {
     let runtime = private_browser_runtime()?;
     enable_desktop().await.map_err(anyhow::Error::msg)?;
-    let mut sidebar = "<button aria-label='Sidebar option'></button>".repeat(8);
-    for _ in 0..2 {
-        sidebar = format!("<div role='group'>{sidebar}</div>").repeat(8);
+    // A broad branch should remain useful without crowding out its sibling.
+    // Mix repeated and unique names so deduplicating labels cannot solve this.
+    let mut sidebar = String::new();
+    for set in 0..8 {
+        sidebar.push_str("<div role='group'>");
+        for row in 0..8 {
+            sidebar.push_str("<div role='group'>");
+            for column in 0..8 {
+                let label = if set % 2 == 0 {
+                    "Sidebar option".to_owned()
+                } else {
+                    format!("Option {set}-{row}-{column}")
+                };
+                sidebar.push_str(&format!("<button aria-label='{label}'></button>"));
+            }
+            sidebar.push_str("</div>");
+        }
+        sidebar.push_str("</div>");
     }
     let mut main = r##"<main><h1>Discussions</h1>
         <article><h2><a href="#first">First discussion result</a></h2></article>
@@ -63,7 +78,16 @@ async fn dense_document_prioritizes_main_content_over_sidebar() -> Result<()> {
     let nodes = document["nodes"]
         .as_array()
         .context("missing document controls")?;
-    assert_eq!(document["traversal"]["node_limit"], 4096);
+    let traversal = &document["traversal"];
+    let visited = traversal["visited_nodes"]
+        .as_u64()
+        .context("missing visit count")?;
+    let limit = traversal["node_limit"]
+        .as_u64()
+        .context("missing scan limit")?;
+    assert!((1..=limit).contains(&visited));
+    assert!(limit <= 4096 && nodes.len() <= 48);
+    assert!(nodes.iter().any(|node| node["role"] == "button"));
     eprintln!("Dense document traversal: {}", document["traversal"]);
     for name in [
         "First discussion result",

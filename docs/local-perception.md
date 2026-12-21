@@ -12,6 +12,8 @@ A historical comparison on the same GTK form illustrates the distinction between
 
 All three calls are read-only and use the panel's current grant. OCR results and model suggestions carry no authority to send input. [Tool arguments and result fields](tool-reference.md)
 
+The Linux panel batches up to eight image crops into one PP-OCR worker invocation. It keeps the queries and bounds separate, loads weights once for that request and exits. A fallback remains local to its crop. A control suggestion with an explicit label can only receive Laya corroboration if the literal task evidence and that label agree. Neither an OCR match nor a model suggestion is an input reference.
+
 ## Enable local engines
 
 Install the system OCR engine and English language data on Ubuntu to use `locate_screen_text` with the Linux sharing build.

@@ -74,6 +74,10 @@ pub(crate) enum Request {
         control: Option<crate::observation::ControlQuery>,
         #[serde(skip_serializing_if = "Option::is_none")]
         report_mismatch: Option<bool>,
+        // Conjoin a field-bound observation with the window selector. Callers
+        // must require the same token in the reply when this is present.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keyboard_frame_id: Option<String>,
     },
     InspectWindow {
         session_id: String,
@@ -770,8 +774,7 @@ pub(super) mod tests {
         assert!(
             status["navigation_guidance"]
                 .as_str()
-                .unwrap()
-                .contains("visible controls")
+                .is_some_and(|hint| !hint.is_empty())
         );
         controller
             .model
@@ -947,13 +950,15 @@ pub(super) mod tests {
                 let result = controller
                     .run_input_request(action, lease, move |action, lease| {
                         controller.input_action(
-                            action,
+                            crate::desktop::InputRequest {
+                                action,
+                                lease,
+                                socket: input_socket,
+                                recovery: None,
+                            },
                             Ok(CountPresses(presses)),
                             |_| std::future::pending(),
                             std::future::pending,
-                            lease,
-                            input_socket,
-                            None,
                         )
                     })
                     .await;

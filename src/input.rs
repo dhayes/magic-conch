@@ -496,7 +496,7 @@ impl Action {
     }
 
     pub(crate) fn plan(
-        self,
+        &self,
         frame: Option<&FrameTarget>,
         input_pace: InputPace,
         rng: &mut TimingRng,
@@ -519,9 +519,9 @@ impl Action {
             | Self::ClickVerified(VerifiedClick { point, .. })
             | Self::MoveAndClick(point)
             | Self::MoveAndClickVerified(VerifiedClick { point, .. }) => {
-                click(&point, PointerButton::Left)?
+                click(point, PointerButton::Left)?
             }
-            Self::RightClick(point) => click(&point, PointerButton::Right)?,
+            Self::RightClick(point) => click(point, PointerButton::Right)?,
             Self::Drag(drag) => {
                 let frame = frame.context("Request a screenshot before dragging")?;
                 let start = frame.point(&drag.frame_id, drag.start.x, drag.start.y)?;
@@ -771,7 +771,7 @@ pub(crate) async fn dispatch(
         plan,
         stop,
         on_start,
-        |_| async { Ok(()) },
+        |_, _| async { Ok(()) },
         &mut DispatchProgress::default(),
     )
     .await
@@ -904,7 +904,7 @@ pub(crate) async fn dispatch_checked<F: Future<Output = Result<()>>>(
     plan: impl Into<InputPlan>,
     stop: impl Future<Output = ()>,
     on_start: impl FnOnce() -> Result<()>,
-    mut before_event: impl FnMut(Event) -> F,
+    before_event: impl Fn(Event, InputDispatch) -> F,
     progress: &mut DispatchProgress,
 ) -> Result<()> {
     let InputPlan {
@@ -943,7 +943,7 @@ pub(crate) async fn dispatch_checked<F: Future<Output = Result<()>>>(
             _ = sleep_until(deadline) => anyhow::bail!("Desktop input timed out"),
             prepared = async {
                 if !pause.is_zero() { sleep(pause).await; }
-                before_event(event).await
+                before_event(event, progress.activation).await
             } => prepared?,
         }
         let mut attempted = false;

@@ -605,12 +605,9 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
     let absent = click(session_id, "Absent menu item", None, None).await?;
     assert_eq!(absent["status"], "not_found", "{absent}");
     assert_eq!(absent["input_dispatch"], "not_dispatched");
-    assert!(
-        absent["next_action"]
-            .as_str()
-            .unwrap()
-            .contains("move_and_click")
-    );
+    assert_eq!(absent["screenshot_fallback"], true);
+    assert_eq!(absent["pointer_motion"], "not_dispatched");
+    assert!(absent.get("recovery_frame").is_none());
     for name in ["Unavailable action", "Read-only action"] {
         let reply = describe(name, Some("button")).await?;
         assert_eq!(reply["status"], "matched", "{name}: {reply}");
@@ -742,8 +739,19 @@ async fn atspi_describes_and_clicks_named_web_controls() -> Result<()> {
     wait_for_browser(async || Ok(tab_count().await? == initial_tabs + 1))
         .await
         .context("Firefox did not open a tab")?;
+    // The accessible name can reappear while the tab animation still moves
+    // the control. Wait for two consistent reads. Never retry the click.
+    let previous = std::cell::Cell::new(None);
     wait_for_browser(async || {
-        Ok(describe(ADDRESS_BAR, Some("combo_box")).await?["status"] == "matched")
+        let reply = describe(ADDRESS_BAR, Some("combo_box")).await?;
+        let current = if reply["status"] == "matched" {
+            Some(serde_json::from_value::<Region>(
+                reply["controls"][0]["bounds"].clone(),
+            )?)
+        } else {
+            None
+        };
+        Ok(previous.replace(current) == current && current.is_some())
     })
     .await
     .context("Firefox did not expose a stable address bar after opening the tab")?;

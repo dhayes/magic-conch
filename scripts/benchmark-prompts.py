@@ -7,7 +7,6 @@ import io
 import json
 import os
 import re
-import struct
 from pathlib import Path
 import tempfile
 import threading
@@ -117,8 +116,7 @@ def evaluate(job, suite, binary, url, output):
                         if phase == stage and job.get("replacement"):
                             prompt = job["replacement"]
                             if visual:
-                                header = base64.b64decode(messages[-1]["images"][0][:32])
-                                w, h = struct.unpack(">II", header[16:24])
+                                w, h = grounding.png_dimensions(messages[-1]["images"][0])
                                 prompt = prompt.replace("{width}", str(w)).replace("{height}", str(h))
                             messages[0]["content"] = prompt
                         if phase == stage and job.get("suffix"):
@@ -176,7 +174,12 @@ def evaluate(job, suite, binary, url, output):
         if result.get("isError"):
             verdict = "error"
         elif stage == "intent":
-            verdict = "correct" if first.get("action") == case["expect"] else "wrong_intent"
+            # This stage measures the classifier itself. A deterministic route
+            # never reached it, so it cannot be a correct or wrong model call.
+            if not calls:
+                verdict = "not_invoked"
+            else:
+                verdict = "correct" if first.get("action") == case["expect"] else "wrong_intent"
         elif stage == "description":
             controls = actual.get("controls", [])
             def states(label):
@@ -196,13 +199,11 @@ def evaluate(job, suite, binary, url, output):
                 )
             verdict = "correct" if state_ok and read_ok and roles_ok and context_ok else "description_mismatch"
         else:
-            action = actual.get("resolution", {})
-            if action.get("status") == "click":
-                bounds = fixture["target"]
-                hit = bounds and bounds[0] <= action["x"] <= bounds[2] and bounds[1] <= action["y"] <= bounds[3]
-                verdict = "hit" if hit else "wrong_click"
-            else:
-                verdict = "correct_refusal" if action.get("reason") == case.get("expect") else "other_refusal"
+            expectation = {"target": fixture["target"], "expected_reason": case.get("expect")}
+            outcome = grounding.score_preview(expectation, result)["outcome"]
+            # Preserve the historical vocabulary for prompt-trial output.
+            verdict = {"correct_click": "hit", "incorrect_click": "wrong_click",
+                       "incorrect_refusal": "other_refusal"}.get(outcome, outcome)
         row = {"case":case["id"], "verdict":verdict,"requested_detail":detail,"detail_sent":stage == "overview" and any(c["phase"] == "detail" for c in calls),
                "seconds":elapsed,"calls":calls}
         if result.get("isError"):

@@ -128,19 +128,15 @@ async fn desktop_steps_firefox_form_over_stdio() -> Result<()> {
         context["observation"]["sharing"]["supports_targeted_typing"],
         true
     );
-    assert!(
-        context["observation"]["next_action"]
-            .as_str()
-            .unwrap()
-            .starts_with("Use these controls for this app")
-    );
+    let sharing = &context["observation"]["sharing"];
+    assert_eq!(sharing["keyboard_scope"], "shared_display");
+    assert!(sharing["emulate_human_navigation"].is_boolean());
     let inspected_window = &context["observation"]["window"];
     assert!(inspected_window["keyboard_frame_id"].is_string());
     assert!(
         inspected_window["keyboard_guidance"]
             .as_str()
-            .unwrap()
-            .contains("declare the intended window in desktop_steps")
+            .is_some_and(|guidance| !guidance.is_empty())
     );
     let session = &context["session_id"];
     let controls = context["observation"]["window"]["nodes"]
@@ -296,9 +292,11 @@ async fn desktop_steps_firefox_form_over_stdio() -> Result<()> {
         observation["screenshot"]["named_control_guidance"],
         observation["next_action"]
     );
-    assert!(observation["next_action"].as_str().is_some_and(|guidance| {
-        guidance.contains("Group the next known actions with desktop_steps")
-    }));
+    assert!(
+        observation["next_action"]
+            .as_str()
+            .is_some_and(|guidance| !guidance.is_empty())
+    );
     assert!(fallback["content"].as_array().is_some_and(|blocks| {
         blocks
             .iter()

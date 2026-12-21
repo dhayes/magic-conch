@@ -32,6 +32,24 @@ permissions:
   contents: read
 
 jobs:
+  contracts:
+    name: Default MCP contracts and formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Test the status-only and fixture adapters without desktop features
+        run: cargo +stable test --locked
+      - name: Lint the default targets
+        run: cargo +stable clippy --locked --all-targets
+      - name: Check Rust formatting and show a patch on failure
+        if: always()
+        run: |
+          cargo +stable fmt --all
+          git diff --exit-code -- '*.rs'
+
   desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -55,6 +73,10 @@ jobs:
           # Ensure the real descendant cleanup tests run on this hosted Linux kernel.
           test -r /proc/thread-self/children
           cargo +stable test --locked --features desktop
+      - name: Check the standalone Wayland capture build
+        run: cargo +stable check --locked --features wayland
+      - name: Lint the native desktop adapter and its tests
+        run: cargo +stable clippy --locked --all-targets --features desktop
       - name: Test X11 input and warm capture on a virtual display
         run: |
           xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
@@ -115,6 +137,7 @@ jobs:
         run: |
           export GSETTINGS_BACKEND=memory
           export DESKTOP_MCP_TEST_BIN="$PWD/target/debug/linux-desktop-mcp"
+          failed=0
           for test in \
             native_firefox_selection_survives_copy_and_paste_over_stdio \
             semantic_gtk_previews_over_stdio \
@@ -133,8 +156,9 @@ jobs:
             dbus-run-session -- xvfb-run -a -s '-screen 0 1024x768x24 -nolisten tcp' bash -eu -c '
               export DESKTOP_MCP_XVFB_DISPLAY="$DISPLAY"
               cargo +stable test --locked --features desktop "$1" -- --ignored --nocapture
-            ' stdio-test "$test"
+            ' stdio-test "$test" || failed=1
           done
+          exit "$failed"
       - name: Check shared-output accessibility on two private RandR displays
         run: DESKTOP_MCP_TEST_BIN="$PWD/target/debug/linux-desktop-mcp" python3 scripts/test-x11-multi-output.py
       - name: Smoke-test X11 capture on a virtual display

@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 from time import perf_counter
 
+from benchmark_ocr import centres
+
 HERE = Path(__file__).resolve().parent
 REGION = runpy.run_path(str(HERE / "benchmark-region-ocr.py"))
 LITERAL = runpy.run_path(str(HERE / "benchmark-literal-ocr.py"))
@@ -87,10 +89,7 @@ def run(samples):
                             f"{case}: inconsistent observations for {policy}"
                         )
                     seen[policy] = boxes
-                    points = [
-                        (math.floor((x + r - 1) / 2), math.floor((y + b - 1) / 2))
-                        for x, y, r, b in boxes
-                    ]
+                    points = centres(boxes)
                     entry = rows.setdefault(
                         policy,
                         {

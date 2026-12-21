@@ -18,11 +18,8 @@ identity independently before acting on a candidate.
 """
 
 import argparse
-import csv
-import io
 import json
 import math
-import os
 from pathlib import Path
 import runpy
 from statistics import median
@@ -32,6 +29,8 @@ from time import perf_counter
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Fixture readers also load this script with runpy outside the scripts directory.
+OCR = runpy.run_path(str(ROOT / "scripts/benchmark_ocr.py"))
 # Transcribed from the annotated controls, independently of OCR output.
 LABELS = {
     "fedora-kcalc-seven": "7", "windows-writer-file-menu": "Datei",
@@ -76,22 +75,7 @@ def cases(directory):
 
 
 def matches(tsv, label):
-    # Match complete, consecutive, case-sensitive words on one OCR line.
-    lines = {}
-    for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
-        if row["level"] == "5" and row["text"]:
-            line = tuple(row[key] for key in ("page_num", "block_num", "par_num", "line_num"))
-            lines.setdefault(line, []).append(row)
-    query = label.split()
-    for words in lines.values():
-        for start in range(len(words) - len(query) + 1):
-            span = words[start:start + len(query)]
-            if [word["text"] for word in span] == query:
-                x = min(int(word["left"]) for word in span)
-                y = min(int(word["top"]) for word in span)
-                right = max(int(word["left"]) + int(word["width"]) for word in span)
-                bottom = max(int(word["top"]) + int(word["height"]) for word in span)
-                yield (x + right - 1) // 2, (y + bottom - 1) // 2
+    return OCR["centres"](OCR["find_spans"](OCR["parse_words"](tsv), label))
 
 
 def score(points, box):
@@ -112,7 +96,6 @@ def main():
     version = subprocess.check_output(["tesseract", "--version"], text=True).splitlines()[0]
     print(json.dumps({"engine": version, "language": "eng", "psm": 11, "omp_threads": 1,
                       "samples_per_case": args.samples}), flush=True)
-    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
     elapsed = []
     counts = {}
     with tempfile.TemporaryDirectory() as temporary:
@@ -121,9 +104,7 @@ def main():
             first = None
             for _ in range(args.samples):
                 start = perf_counter()
-                tsv = subprocess.run(["tesseract", str(path), "stdout", "-l", "eng", "--psm", "11", "tsv"],
-                                     capture_output=True, text=True, check=True, timeout=60, env=env).stdout
-                points = list(matches(tsv, label))
+                points = matches(OCR["read_tsv"](path), label)
                 times.append((perf_counter() - start) * 1000)
                 if first is not None and first != points:
                     raise RuntimeError(f"OCR result changed across samples for {name}")

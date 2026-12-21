@@ -1,12 +1,12 @@
+mod ocr;
+
 use std::{
-    io::Cursor,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use image::{GenericImageView as _, ImageFormat};
 use rmcp::{
     model::CallToolResult,
     schemars::{self, JsonSchema},
@@ -23,8 +23,6 @@ use super::{Controller, Session, accessibility, tool_error, x11};
 use crate::verification::Region;
 
 const WORKER: &str = include_str!("../../scripts/perception_worker.py");
-const MAX_PIXELS: u64 = 10_000_000;
-const MAX_MATCHES: usize = 64;
 const MAX_CANDIDATES: usize = 6;
 const MAX_WORKER_REPLY: u64 = 256 * 1024;
 static PERCEPTION_SLOT: Semaphore = Semaphore::const_new(1);
@@ -121,7 +119,7 @@ fn python() -> Option<PathBuf> {
     }
 }
 
-async fn run_command(mut cmd: Command, header: &[u8], payload: &[u8]) -> Result<Vec<u8>> {
+async fn run_command(mut cmd: Command, header: &[u8], payload: &[&[u8]]) -> Result<Vec<u8>> {
     let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -134,7 +132,9 @@ async fn run_command(mut cmd: Command, header: &[u8], payload: &[u8]) -> Result<
     tokio::time::timeout(Duration::from_secs(20), async {
         let write = async move {
             stdin.write_all(header).await?;
-            stdin.write_all(payload).await?;
+            for crop in payload {
+                stdin.write_all(crop).await?;
+            }
             stdin.shutdown().await
         };
         let read = async move {
@@ -161,7 +161,7 @@ async fn run_command(mut cmd: Command, header: &[u8], payload: &[u8]) -> Result<
     .context("Local perception timed out.")?
 }
 
-async fn worker(mode: &str, directory: &Path, input: Value, payload: &[u8]) -> Result<Vec<u8>> {
+async fn worker(mode: &str, directory: &Path, input: Value, payload: &[&[u8]]) -> Result<Vec<u8>> {
     let mut header = serde_json::to_vec(&input)?;
     header.push(b'\n');
     let mut cmd = Command::new(python().context("A local Python runtime is required.")?);
@@ -169,7 +169,20 @@ async fn worker(mode: &str, directory: &Path, input: Value, payload: &[u8]) -> R
     run_command(cmd, &header, payload).await
 }
 
-fn checked_regions(request: &LocateText, size: (u32, u32)) -> Result<Vec<Region>> {
+fn match_status(count: usize, partial: bool) -> &'static str {
+    match count {
+        2.. => "ambiguous",
+        _ if partial => "partial",
+        1 => "one_hint",
+        _ => "no_match_observed",
+    }
+}
+
+async fn locate(request: LocateText, png: Vec<u8>, size: (u32, u32)) -> Result<CallToolResult> {
+    ensure!(
+        valid_text(&request.label, 240),
+        "Supply 1–240 printable characters for the text label."
+    );
     ensure!(
         request.region.is_none() || request.candidate_regions.is_none(),
         "Supply either region or candidate_regions."
@@ -180,285 +193,44 @@ fn checked_regions(request: &LocateText, size: (u32, u32)) -> Result<Vec<Region>
         width: size.0,
         height: size.1,
     });
-    let regions = request
-        .candidate_regions
-        .clone()
-        .unwrap_or_else(|| vec![region]);
-    ensure!(
-        (1..=8).contains(&regions.len()),
-        "Supply 1–8 candidate regions."
-    );
-    let mut total = 0;
-    for region in &regions {
-        region.validate(size, (region.x, region.y)).map_err(|_| {
-            anyhow::anyhow!("Each text region must be nonempty and inside the captured display.")
-        })?;
-        let area = u64::from(region.width) * u64::from(region.height);
-        ensure!(
-            request.candidate_regions.is_none() || area <= 1_048_576,
-            "Each candidate region accepts at most one megapixel."
-        );
-        total += area;
-    }
-    ensure!(
-        total <= MAX_PIXELS,
-        "Text search accepts at most 10 megapixels. Supply a smaller region."
-    );
-    Ok(regions)
-}
-
-fn crop_scan_images(png: &[u8], size: (u32, u32), regions: &[Region]) -> Result<Vec<Vec<u8>>> {
-    let image = image::load_from_memory_with_format(png, ImageFormat::Png)?;
-    ensure!(
-        image.dimensions() == size,
-        "The captured display dimensions changed."
-    );
-    regions
-        .iter()
-        .map(|&region| crop_png(&image, region))
-        .collect()
-}
-
-fn crop_png(image: &image::DynamicImage, region: Region) -> Result<Vec<u8>> {
-    // Both recognizers receive only the requested crop, composited onto white.
-    let rgba = image.view(region.x, region.y, region.width, region.height);
-    let pixels = image::RgbImage::from_fn(region.width, region.height, |x, y| {
-        let [r, g, b, a] = rgba.get_pixel(x, y).0;
-        let blend =
-            |v| ((u32::from(v) * u32::from(a) + 255 * u32::from(255 - a) + 127) / 255) as u8;
-        image::Rgb([blend(r), blend(g), blend(b)])
-    });
-    let mut output = Cursor::new(Vec::new());
-    pixels.write_to(&mut output, ImageFormat::Png)?;
-    Ok(output.into_inner())
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-enum OcrReply {
-    Ok { matches: Vec<([u32; 4], usize)> },
-    Limit,
-}
-
-fn recognized_spans(
-    tsv: &str,
-    query: &str,
-    mode: MatchMode,
-    size: (u32, u32),
-) -> Vec<([u32; 4], usize)> {
-    let mut lines: std::collections::BTreeMap<[u32; 4], Vec<_>> = Default::default();
-    for row in tsv.lines().skip(1) {
-        let fields: Vec<_> = row.splitn(12, '\t').collect();
-        let ["5", page, block, paragraph, line, _, x, y, w, h, _, word] = fields.as_slice() else {
-            continue;
-        };
-        let parsed = [page, block, paragraph, line, x, y, w, h].map(|s| s.parse::<u32>());
-        let [
-            Ok(page),
-            Ok(block),
-            Ok(paragraph),
-            Ok(line),
-            Ok(x),
-            Ok(y),
-            Ok(width),
-            Ok(height),
-        ] = parsed
-        else {
-            continue;
-        };
-        let bounds = Region {
-            x,
-            y,
-            width,
-            height,
-        };
-        if !word.trim().is_empty() && bounds.validate(size, (x, y)).is_ok() {
-            lines
-                .entry([page, block, paragraph, line])
-                .or_default()
-                .push((word.trim(), bounds));
-        }
-    }
-    let words: Vec<_> = query.split_whitespace().collect();
-    let mut matches = Vec::new();
-    for line in lines.into_values() {
-        if matches!(mode, MatchMode::Line) && line.len() != words.len() {
-            continue;
-        }
-        for span in line.windows(words.len()) {
-            if span.iter().map(|(word, _)| *word).eq(words.iter().copied()) {
-                let mut bounds = [u32::MAX, u32::MAX, 0, 0];
-                for (_, word) in span {
-                    bounds[0] = bounds[0].min(word.x);
-                    bounds[1] = bounds[1].min(word.y);
-                    bounds[2] = bounds[2].max(word.x + word.width);
-                    bounds[3] = bounds[3].max(word.y + word.height);
-                }
-                matches.push((bounds, 1));
-            }
-        }
-    }
-    matches
-}
-
-async fn tesseract(
-    png: &[u8],
-    query: &str,
-    mode: MatchMode,
-    size: (u32, u32),
-) -> Result<Vec<([u32; 4], usize)>> {
-    let mut cmd = Command::new(
-        program("tesseract")
-            .context("Install Tesseract with English language data or configure PP-OCR.")?,
-    );
-    cmd.args(["stdin", "stdout", "-l", "eng", "--psm", "11", "tsv"])
-        .env("OMP_THREAD_LIMIT", "1");
-    let result = run_command(cmd, b"", png).await?;
-    Ok(recognized_spans(
-        std::str::from_utf8(&result)?,
-        query,
-        mode,
+    let direct = request.candidate_regions.is_some();
+    let regions = request.candidate_regions.unwrap_or_else(|| vec![region]);
+    let scans = ocr::scan(
+        png,
         size,
-    ))
-}
-
-struct Scan {
-    source: &'static str,
-    bounds_semantics: &'static str,
-    fallback_reason: Option<&'static str>,
-    matches: Vec<([u32; 4], usize)>,
-}
-
-async fn scan_region(request: &LocateText, crop: &[u8], region: Region) -> Result<Scan> {
-    let mut fallback_reason = None;
-    let mut source = "tesseract";
-    let mut bounds_semantics = "recognized_word_span";
-    let model = ppocr_dir().filter(|_| python().is_some());
-    let matches = if let Some(directory) = model {
-        let response = worker(
-            "ocr",
-            &directory,
-            json!({"label": request.label, "match_mode": request.match_mode, "direct": request.candidate_regions.is_some()}),
-            crop,
-        )
-        .await
-        .and_then(|response| Ok(serde_json::from_slice::<OcrReply>(&response)?));
-        match response {
-            Ok(OcrReply::Limit) => {
-                bail!("The region exceeded the PP-OCR work budget. Supply a smaller region.")
-            }
-            Ok(OcrReply::Ok { matches })
-                if !matches.is_empty() || program("tesseract").is_none() =>
-            {
-                source = "ppocr";
-                bounds_semantics = "whole_text_region";
-                matches
-            }
-            Err(error) if program("tesseract").is_none() => return Err(error),
-            response => {
-                fallback_reason = Some(if response.is_ok() {
-                    "ppocr_no_match"
-                } else {
-                    "ppocr_unavailable"
-                });
-                tesseract(
-                    crop,
-                    &request.label,
-                    request.match_mode,
-                    (region.width, region.height),
-                )
-                .await?
-            }
-        }
-    } else {
-        tesseract(
-            crop,
-            &request.label,
-            request.match_mode,
-            (region.width, region.height),
-        )
-        .await?
-    };
-    Ok(Scan {
-        source,
-        bounds_semantics,
-        fallback_reason,
-        matches,
-    })
-}
-
-async fn locate(request: LocateText, png: Vec<u8>, size: (u32, u32)) -> Result<CallToolResult> {
-    ensure!(
-        valid_text(&request.label, 240),
-        "Supply 1–240 printable characters for the text label."
-    );
-    let regions = checked_regions(&request, size)?;
-    let _slot = PERCEPTION_SLOT
-        .try_acquire()
-        .context("Another local perception request is in progress.")?;
-    let (regions, crops) = tokio::task::spawn_blocking(move || {
-        crop_scan_images(&png, size, &regions).map(|crops| (regions, crops))
-    })
-    .await??;
-    let scans = tokio::time::timeout(Duration::from_secs(25), async {
-        let mut scans = Vec::new();
-        for (&region, crop) in regions.iter().zip(&crops) {
-            scans.push(scan_region(&request, crop, region).await?);
-        }
-        Ok::<_, anyhow::Error>(scans)
-    })
-    .await
-    .context("The text search timed out.")??;
-    let mut count = 0usize;
+        regions,
+        &request.label,
+        request.match_mode,
+        direct,
+    )
+    .await?;
+    let mut count = 0;
     let mut hints = Vec::new();
-    for (index, (region, scan)) in regions.iter().zip(&scans).enumerate() {
-        ensure!(
-            hints.len() + scan.matches.len() <= MAX_MATCHES,
-            "Too many text matches. Supply a smaller region."
-        );
-        for &([l, t, r, b], occurrences) in &scan.matches {
-            ensure!(
-                l < r
-                    && t < b
-                    && r <= region.width
-                    && b <= region.height
-                    && (1..=MAX_MATCHES).contains(&occurrences),
-                "Invalid text bounds in the recognizer reply."
-            );
+    for (index, scan) in scans.iter().enumerate() {
+        for &(bounds, occurrences) in &scan.hits {
             count += occurrences;
-            let mut hint = json!({"bounds": Region { x: region.x + l, y: region.y + t, width: r - l, height: b - t }, "occurrences": occurrences});
-            if request.candidate_regions.is_some() {
+            let mut hint = json!({"bounds":bounds, "occurrences":occurrences});
+            if direct {
                 hint["region_index"] = json!(index);
             }
             hints.push(hint);
         }
     }
     let first = &scans[0];
-    let source = if scans.iter().all(|scan| scan.source == first.source) {
-        first.source
-    } else {
-        "mixed"
-    };
-    let semantics = if scans
-        .iter()
-        .all(|scan| scan.bounds_semantics == first.bounds_semantics)
-    {
-        first.bounds_semantics
-    } else {
-        "mixed"
-    };
+    let mixed = scans.iter().any(|scan| scan.source != first.source);
     let mut result = json!({
-        "status": match count { 0 => "no_match_observed", 1 => "one_hint", _ => "ambiguous" },
-        "source": source, "coverage": "observed_text_only", "fallback_used": scans.iter().any(|scan| scan.fallback_reason.is_some()),
-        "bounds_semantics": semantics, "eligible_for_input": false,
-        "pixel_size": size, "session_id": request.session_id, "matches": hints,
+        "status": match_status(count, false), "coverage": "observed_text_only",
+        "source": if mixed { "mixed" } else { first.source },
+        "bounds_semantics": if mixed { "mixed" } else { first.bounds_semantics },
+        "fallback_used": scans.iter().any(|scan| scan.fallback_reason.is_some()),
+        "eligible_for_input": false, "pixel_size": size,
+        "session_id": request.session_id, "matches": hints,
     });
-    if request.candidate_regions.is_none() {
-        result["region"] = json!(regions[0]);
-        result["fallback_reason"] = json!(first.fallback_reason);
+    if direct {
+        result["regions"] = json!(scans);
     } else {
-        result["regions"] = json!(regions.iter().zip(&scans).map(|(region, scan)| json!({"bounds":region,
-            "source":scan.source, "bounds_semantics": scan.bounds_semantics, "fallback_reason":scan.fallback_reason})).collect::<Vec<_>>());
+        result["region"] = json!(region);
+        result["fallback_reason"] = json!(first.fallback_reason);
     }
     Ok(CallToolResult::structured(result))
 }
@@ -518,15 +290,58 @@ enum LayaStatus {
     OrderDependent,
 }
 
-impl LayaStatus {
-    fn label(&self) -> &'static str {
-        match self {
-            Self::Abstained => "abstained",
-            Self::Corroborated => "corroborated",
-            Self::InsufficientLabelEvidence => "insufficient_label_evidence",
-            Self::OrderDependent => "order_dependent",
+// The model is a separate, opt-in cross-check. It cannot nominate an
+// unnamed candidate, resolve duplicates or contradict a supplied visible label.
+async fn preview(
+    request: &SuggestControl,
+    scope: &Value,
+    candidates: &[Value],
+) -> Result<(&'static str, Option<usize>, bool)> {
+    let skip = |reason: &'static str| Ok((reason, None, false));
+    if !request.verify_with_laya {
+        return skip("preview_not_requested");
+    }
+    if candidates.is_empty() {
+        return skip("no_candidates");
+    }
+    let mut seen = std::collections::HashSet::new();
+    for candidate in candidates {
+        let Some(name) = name(candidate) else {
+            return skip("unlabelled_candidates");
+        };
+        let label = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !seen.insert(label.to_lowercase()) {
+            return skip("ambiguous_labels");
         }
     }
+    let Some(directory) = laya_dir().filter(|_| python().is_some()) else {
+        return skip("not_configured");
+    };
+    let Ok(_slot) = PERCEPTION_SLOT.try_acquire() else {
+        return skip("busy");
+    };
+    let input = json!({
+        "task": request.task, "scope": scope, "candidates": candidates,
+        "visible_label": request.visible_label,
+    });
+    let Ok(response) = worker("laya", &directory, input, &[]).await else {
+        return Ok(("unavailable", None, true));
+    };
+    let reply: LayaReply = serde_json::from_slice(&response)?;
+    ensure!(
+        matches!(reply.status, LayaStatus::Corroborated) == reply.suggestion.is_some()
+            && reply
+                .suggestion
+                .is_none_or(|id| (1..=candidates.len()).contains(&id)),
+        "Inconsistent Laya reply."
+    );
+    let status = match reply.status {
+        LayaStatus::Abstained => "abstained",
+        LayaStatus::Corroborated => "corroborated",
+        LayaStatus::InsufficientLabelEvidence => "insufficient_label_evidence",
+        LayaStatus::OrderDependent => "order_dependent",
+    };
+    Ok((status, reply.suggestion, true))
 }
 
 fn scoped_candidates<'a>(
@@ -579,6 +394,15 @@ fn candidate_evidence(nodes: &[&accessibility::InspectedNode]) -> Vec<Value> {
     })).collect()
 }
 
+fn can_scan_label(role: Option<&str>, editable: bool) -> bool {
+    // Never read an editable value, even when its provider reports a button role.
+    !editable
+        && matches!(
+            role,
+            Some("button" | "check_box" | "radio_button" | "tab" | "menu_item" | "link")
+        )
+}
+
 fn name(candidate: &Value) -> Option<&str> {
     candidate["name"]
         .as_str()
@@ -600,115 +424,83 @@ impl Controller {
             .map_err(anyhow::Error::msg)
     }
 
+    async fn scan_labels(
+        &self,
+        session: &Session,
+        sharing: &x11::Sharing,
+        scope: &x11::AccessibilityScope,
+        regions: Vec<Region>,
+        label: &str,
+    ) -> Result<Vec<ocr::Scan>> {
+        let (info, png) = {
+            let _slot = self
+                .desktop_slot
+                .try_acquire()
+                .context("Another desktop operation is in progress.")?;
+            sharing.recheck_accessibility_scope(scope, &regions).await?;
+            let frame = session
+                .frame(super::FramePurpose::VisualObservation)
+                .await?;
+            sharing.recheck_accessibility_scope(scope, &regions).await?;
+            frame
+        };
+        ocr::scan(png, info.pixel_size, regions, label, MatchMode::Line, true).await
+    }
+
     async fn match_control_labels(
         &self,
         session: &Session,
-        scoped: (&x11::Sharing, &x11::AccessibilityScope),
-        request: &SuggestControl,
+        sharing: &x11::Sharing,
+        scope: &x11::AccessibilityScope,
         label: &str,
-        evidence: &[Value],
-    ) -> Result<(Value, bool)> {
+        nodes: &[&accessibility::InspectedNode],
+    ) -> (Value, bool) {
         let mut matches = Vec::new();
-        let mut indices = Vec::new();
-        let mut regions = Vec::new();
-        let mut incomplete = false;
-        for candidate in evidence {
-            let id = candidate["id"].clone();
-            match name(candidate) {
+        let mut unnamed = Vec::new();
+        let mut partial = false;
+        for (index, node) in nodes.iter().enumerate() {
+            let id = index + 1;
+            match name(&node.fields) {
                 Some(name) if name.split_whitespace().eq(label.split_whitespace()) => {
                     matches
                         .push(json!({"candidate_id":id,"source":"accessibility","occurrences":1}));
                 }
                 Some(_) => (),
-                // Do not feed editable values or arbitrary group contents to OCR.
-                None if matches!(
-                    request.role.as_str(),
-                    "button" | "check_box" | "radio_button" | "tab" | "menu_item" | "link"
-                ) =>
-                {
-                    match serde_json::from_value::<Region>(candidate["bounds"].clone()) {
-                        Ok(bounds) => {
-                            indices.push(id);
-                            regions.push(bounds);
+                None if can_scan_label(node.fields["role"].as_str(), node.editable) => {
+                    unnamed.push((id, node.bounds));
+                }
+                None => partial = true,
+            }
+        }
+        let mut count = matches.len();
+        let attempted = !unnamed.is_empty() && screen_text_available();
+        if attempted {
+            let (ids, regions): (Vec<_>, Vec<_>) = unnamed.into_iter().unzip();
+            match self
+                .scan_labels(session, sharing, scope, regions, label)
+                .await
+            {
+                Ok(scans) => {
+                    for (id, scan) in ids.into_iter().zip(scans) {
+                        for (bounds, occurrences) in scan.hits {
+                            count += occurrences;
+                            matches.push(json!({
+                                "candidate_id":id, "source":scan.source,
+                                "bounds":bounds, "occurrences":occurrences,
+                            }));
                         }
-                        Err(_) => incomplete = true,
                     }
                 }
-                None => incomplete = true,
+                Err(_) => partial = true,
             }
+        } else if !unnamed.is_empty() {
+            partial = true;
         }
-        let attempted = !regions.is_empty() && screen_text_available();
-        if attempted {
-            let scan = async {
-                let (sharing, native_scope) = scoped;
-                let (info, png) = {
-                    let _slot = self
-                        .desktop_slot
-                        .try_acquire()
-                        .context("Another desktop operation is in progress.")?;
-                    sharing
-                        .recheck_accessibility_scope(native_scope, &regions)
-                        .await?;
-                    let frame = session
-                        .frame(super::FramePurpose::VisualObservation)
-                        .await?;
-                    sharing
-                        .recheck_accessibility_scope(native_scope, &regions)
-                        .await?;
-                    frame
-                };
-                locate(
-                    LocateText {
-                        session_id: request.session_id.clone(),
-                        label: label.to_owned(),
-                        region: None,
-                        candidate_regions: Some(regions),
-                        match_mode: MatchMode::Line,
-                    },
-                    png,
-                    info.pixel_size,
-                )
-                .await
-            }
-            .await;
-            if let Some(data) = scan.ok().and_then(|reply| reply.structured_content) {
-                let hints = data["matches"]
-                    .as_array()
-                    .context("Missing OCR label matches.")?;
-                for hint in hints {
-                    let index = hint["region_index"]
-                        .as_u64()
-                        .context("Missing OCR region index.")?
-                        as usize;
-                    let id = indices.get(index).context("Invalid OCR region index.")?;
-                    matches.push(
-                        json!({"candidate_id":id,"source":data["regions"][index]["source"],
-                        "bounds":hint["bounds"], "occurrences":hint["occurrences"]}),
-                    );
-                }
-            } else {
-                incomplete = true;
-            }
-        } else if !indices.is_empty() {
-            incomplete = true;
-        }
-        let occurrences = matches
-            .iter()
-            .filter_map(|item| item["occurrences"].as_u64())
-            .sum::<u64>();
-        let status = if occurrences > 1 {
-            "ambiguous"
-        } else if incomplete {
-            "partial"
-        } else if occurrences == 1 {
-            "one_hint"
-        } else {
-            "no_match_observed"
-        };
-        Ok((
-            json!({"label":label,"status":status,"matches":matches,"ocr_attempted":attempted}),
+        let status = match_status(count, partial);
+        (
+            json!({"label":label, "status":status, "matches":matches, "ocr_attempted":attempted}),
             attempted,
-        ))
+        )
     }
 
     pub(super) async fn suggest_control(
@@ -756,80 +548,23 @@ impl Controller {
         let before = self.inspect_suggestion_group(sharing, &group).await?;
         let (scope, candidates) = scoped_candidates(&before, &request.role)?;
         let evidence = candidate_evidence(&candidates);
-        let duplicate = evidence.iter().enumerate().any(|(i, node)| {
-            evidence[i + 1..].iter().any(|other| {
-                name(node)
-                    .zip(name(other))
-                    .is_some_and(|(a, b)| a.to_lowercase() == b.to_lowercase())
-            })
-        });
-        let mut model_status = if !request.verify_with_laya {
-            "preview_not_requested"
-        } else if duplicate {
-            "ambiguous_labels"
-        } else if evidence.iter().any(|candidate| name(candidate).is_none()) {
-            "unlabelled_candidates"
-        } else {
-            "no_candidates"
-        };
-        let (labels, mut recheck) = if let Some((label, native_scope)) =
-            request.visible_label.as_deref().zip(native_scope.as_ref())
-        {
-            let (labels, attempted) = self
-                .match_control_labels(session, (sharing, native_scope), &request, label, &evidence)
-                .await?;
-            (Some(labels), attempted)
-        } else {
-            (None, false)
-        };
-        let mut suggestion = None;
-        if request.verify_with_laya
-            && !evidence.is_empty()
-            && !duplicate
-            && evidence.iter().all(|candidate| name(candidate).is_some())
-        {
-            model_status = "not_configured";
-            if let Some(directory) = laya_dir().filter(|_| python().is_some()) {
-                model_status = "busy";
-                if let Ok(_slot) = PERCEPTION_SLOT.try_acquire() {
-                    model_status = "unavailable";
-                    recheck = true;
-                    let response = worker(
-                        "laya",
-                        &directory,
-                        json!({"task": request.task, "scope": scope, "candidates": evidence}),
-                        b"",
-                    )
-                    .await;
-                    if let Ok(response) = response {
-                        let reply: LayaReply = serde_json::from_slice(&response)?;
-                        ensure!(
-                            matches!(reply.status, LayaStatus::Corroborated)
-                                == reply.suggestion.is_some(),
-                            "Inconsistent Laya reply."
-                        );
-                        if let Some(id) = reply.suggestion {
-                            ensure!(
-                                (1..=evidence.len()).contains(&id),
-                                "Laya returned an invalid candidate ID."
-                            );
-                            suggestion = Some(id);
-                        }
-                        model_status = reply.status.label();
-                    }
-                }
+        let (labels, used_ocr) = match (request.visible_label.as_deref(), native_scope) {
+            (Some(label), Some(native)) => {
+                self.match_control_labels(session, sharing, &native, label, &candidates)
+                    .await
             }
-        }
-        if recheck {
+            _ => (Value::Null, false),
+        };
+        let (model_status, suggestion, used_model) = preview(&request, &scope, &evidence).await?;
+        if used_ocr || used_model {
             let after = self.inspect_suggestion_group(sharing, &group).await?;
             let (scope_after, latest) = scoped_candidates(&after, &request.role)?;
             ensure!(
                 scope == scope_after
                     && evidence == candidate_evidence(&latest)
-                    && candidates
-                        .iter()
-                        .zip(&latest)
-                        .all(|(a, b)| a.identity.same_element(&b.identity)),
+                    && candidates.iter().zip(&latest).all(|(a, b)| {
+                        a.editable == b.editable && a.identity.same_element(&b.identity)
+                    }),
                 "Visible controls changed during observation. Inspect the focused window again."
             );
         }
@@ -839,5 +574,29 @@ impl Controller {
             "model_status": model_status, "label_evidence": labels, "eligible_for_input": false,
             "next_action": "Confirm the intended control and use fresh evidence from inspect_window for any input.",
         })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_role_cannot_make_editable_or_unknown_content_eligible_for_ocr() {
+        for role in ["button", "link", "tab", "menu_item", "radio_button"] {
+            assert!(can_scan_label(Some(role), false));
+            assert!(!can_scan_label(Some(role), true));
+        }
+        for role in [None, Some("text_field"), Some("group"), Some("custom")] {
+            assert!(!can_scan_label(role, false));
+        }
+    }
+
+    #[test]
+    fn incomplete_search_can_disprove_but_never_establish_uniqueness() {
+        assert_eq!(match_status(1, false), "one_hint");
+        assert_eq!(match_status(1, true), "partial");
+        assert_eq!(match_status(0, true), "partial");
+        assert_eq!(match_status(2, true), "ambiguous");
     }
 }

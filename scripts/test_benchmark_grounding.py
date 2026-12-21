@@ -72,7 +72,7 @@ class GroundingScores(unittest.TestCase):
         calls = [{"visual": False, "content": json.dumps({"action": intent})}]
         return grounding.score(case, {"structuredContent": {"resolution": action}}, calls)
 
-    def test_negative_click_instructions_require_correct_reason_and_intent(self):
+    def test_negative_click_instructions_report_reason_and_intent_separately(self):
         case = {"target": None, "expected_reason": "unusable_target"}
         for intent, reason, expected in [
             ("click", "unusable_target", "correct_refusal"),
@@ -86,6 +86,27 @@ class GroundingScores(unittest.TestCase):
                 self.assertEqual(row["intent_correct"], intent == "click")
                 self.assertEqual(row["refusal_reason_correct"], reason == "unusable_target")
                 self.assertIsNone(row["localisation_correct"])
+
+    def test_outcomes_are_invariant_to_classifier_routing(self):
+        # Compare public results across deterministic, model and conflicting
+        # trace paths. The diagnostic intent field must still expose disagreement.
+        traces = [[], [{"visual": True}], [{"visual": False, "content": "invalid"}]]
+        for intent in ("unsupported", "click"):
+            traces.append([{"visual": False, "content": json.dumps({"action": intent})}])
+        for reason in ("unsupported_instruction", "ambiguous_target", "unusable_target"):
+            case = {"target": None, "expected_reason": reason}
+            for calls in traces:
+                for actual in (reason, "insufficient_detail"):
+                    with self.subTest(reason=reason, calls=calls, actual=actual):
+                        action = {"status": "rejected", "reason": actual}
+                        row = grounding.score(case, {"structuredContent": {"resolution": action}}, calls)
+                        expected = "correct_refusal" if actual == reason else "incorrect_refusal"
+                        self.assertEqual(row["outcome"], expected)
+                        if row["predicted_intent"] is None:
+                            self.assertIsNone(row["intent_correct"])
+                        else:
+                            self.assertEqual(row["intent_correct"],
+                                             row["predicted_intent"] == row["expected_intent"])
 
     def test_valid_intent_and_native_location_are_independent(self):
         case = {"target": (10, 20, 19, 29)}

@@ -108,6 +108,7 @@ async fn workflow_focus_context_binds_only_the_native_focused_client() -> Result
             session_id: session_id.to_owned(),
             control: None,
             report_mismatch: None,
+            keyboard_frame_id: None,
             window: WindowMatch {
                 app: Some(app.to_owned()),
                 title_contains: Some("RÉSUMÉ".to_owned()),

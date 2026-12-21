@@ -60,6 +60,27 @@ def recovery_timing(rows, stages):
     }
 
 
+def attribute_stages(rows, stages):
+    """Assign a panel request only if one public call contains all its spans.
+
+    Panel and client IDs are independent. Keep ambiguous timings in the global
+    totals without claiming that every overlapping tool performed that work.
+    """
+    requests = collections.defaultdict(list)
+    for stage in stages:
+        requests[stage["request"]].append(stage)
+    per_call = [[] for _ in rows]
+    unassigned = []
+    for spans in requests.values():
+        start = min(s["end_us"] - s["duration_us"] for s in spans)
+        end = max(s["end_us"] for s in spans)
+        matches = [bucket for row, bucket in zip(rows, per_call)
+                   if row["start_ns"] // 1000 <= start and end <= row["end_ns"] // 1000]
+        bucket = matches[0] if len(matches) == 1 else unassigned
+        bucket.extend(spans)
+    return per_call, unassigned
+
+
 def analyze(directory):
     r = json.loads((directory / "result.json").read_text())
     rows = jsonlines(directory / "mcp.jsonl")
@@ -76,8 +97,8 @@ def analyze(directory):
     r["captures"], r["inference"] = map(int,counters.groups()) if counters else (None,None)
     t0 = r["start_ns"]
     r["timeline"] = []
-    for c in rows:
-        stage_rows = [s for s in stages if c["start_ns"]//1000 <= s["end_us"] <= c["end_ns"]//1000]
+    by_call, r["unassigned_stages"] = attribute_stages(rows, stages)
+    for c, stage_rows in zip(rows, by_call):
         r["timeline"].append({"tool":c["tool"],"at_s":round((c["start_ns"]-t0)/1e9,3),
                               "duration_ms":round(c["duration_ms"],2),"bytes":c["response_bytes"],
                               "error":c["error"],"status":c["fields"].get("status"),
@@ -117,7 +138,7 @@ def main():
     (out/"summary.json").write_text(json.dumps(results,indent=2))
     report = ["# Desktop workflow benchmark", "",
         f"{sum(r['passed'] for r in results)} of {len(results)} completed runs passed all application checks. "
-        + (f"{len(cases)-len(results)} of the ten cases have no completed result." if len(results)<len(cases) else "All ten fixtures ran."), "",
+        + f"Completed {len(results)} of {len(cases)} configured fixtures.", "",
         "| Fixture | Result | Wall s | Inside MCP s | Handoff wait s | Between calls s | Calls | Tool errors | Screenshot calls | All captures | Local model calls |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for r in results:
@@ -144,20 +165,16 @@ def main():
             entry[3] += call["bytes"]/(1024*1024)
         for tool, (n, errors, seconds, mib) in sorted(tools.items(),key=lambda entry:-entry[1][2]):
             report.append(f"| {tool} | {n} | {errors} | {seconds:.2f} | {mib:.2f} |")
-        n_screens, _, sec_screens, mib_screens = tools.get("screenshot", [0,0,0,0])
-        report += ["", f"Clients requested {n_screens} screenshots, taking {sec_screens:.2f} seconds inside the tool and returning {mib_screens:.2f} MiB across stdio. "
-                   f"They called `click` {tools.get('click',[0])[0]} times and `move_and_click` {tools.get('move_and_click',[0])[0]} times."]
-        for name in ("inspect_window", "click_accessible"):
-            attempts, errors, _, _ = tools.get(name, [0, 0, 0, 0])
-            report.append(f"`{name}` returned without a tool error in {attempts-errors} of {attempts} calls.")
+        report.append("")
         report.append(f"{sum(r['semantic_keyboard_actions'] for r in results)} keyboard calls reported sent using a target reference or a frame from accessibility evidence.")
         if all(r["captures"] is not None and r["inference"] is not None for r in results):
             report.append(f"The panel recorded {sum(r['captures'] for r in results)} captures across all paths and {sum(r['inference'] for r in results)} local model calls.")
-        report += ["", "| Selected panel stage (inclusive) | Total s |", "|---|---:|"]
-        for stage in ["X11 frame", "compare target pixels", "provider traversal", "provider reference check",
-                      "shell inventory","shell reference check","X11 window inventory","X11 display geometry"]:
-            seconds = sum(r["stage_ms"].get(stage,0) for r in results)/1000
-            report.append(f"| {stage} | {seconds:.3f} |")
+        stages = collections.Counter()
+        for result in results:
+            stages.update(result["stage_ms"])
+        report += ["", "| Observed panel stage (inclusive) | Total s |", "|---|---:|"]
+        for stage, duration in stages.most_common():
+            report.append(f"| {stage} | {duration / 1000:.3f} |")
         common = collections.Counter()
         for r in results:
             common.update(r["failure_reasons"])
@@ -177,8 +194,8 @@ def main():
     if enabled_cases:
         report += ["", "The private session enabled desktop accessibility before launching applications in " + ", ".join(enabled_cases) + "."]
     report += ["","## Measurement","",
-        "One independent live Codex client per fixture, a fresh private Cinnamon X11 desktop at 1024 × 768, Natural (Fast) input, and local vision off. The fixture starts the production sharing controller and public stdio adapter with a test grant. Consent UI and physical user takeover are outside these tests. The last two cases omit the Cinnamon extension. Applications and test documents use a temporary home.",
-        "", "Wall time starts at client launch and ends at exit. Inside MCP counts overlapping public requests once. Handoff wait is the union of panel intervals spent waiting for local input to stop during wait_for_control calls. It is included in MCP time. A wait call without matching trace data makes this value unavailable. Between calls counts gaps with no pending request from the first request to the last response. Outside includes client startup, inference, time between calls, tool-result handling and exit. It cannot be attributed exclusively to reasoning or screenshot processing. Native capture counts include internal verification. Stage durations overlap nested spans and should not be added. One run per task is descriptive and cannot establish a latency distribution.",
+        "One independent live Codex client per fixture, a fresh private Cinnamon X11 desktop at 1024 × 768, Natural (Fast) input, and local vision off. The fixture starts the production sharing controller and public stdio adapter with a test grant. Consent UI and physical user takeover are outside these tests. Each result records its shell configuration. Applications and test documents use a temporary home.",
+        "", "Wall time starts at client launch and ends at exit. Inside MCP counts overlapping public requests once. Handoff wait is the union of panel intervals spent waiting for local input to stop during wait_for_control calls. It is included in MCP time. A wait call without matching trace data makes this value unavailable. Between calls counts gaps with no pending request from the first request to the last response. Outside includes client startup, inference, time between calls, tool-result handling and exit. It cannot be attributed exclusively to reasoning or screenshot processing. Native capture counts include internal verification. Stage durations overlap nested spans and should not be added. A panel request appears under a public call only if that call uniquely contains all its spans. Unassigned stages remain in global totals. One run per task is descriptive and cannot establish a latency distribution.",
         "", "[Machine-readable timings and outcomes](summary.json)"]
     (out/"report.md").write_text("\n".join(report)+"\n")
     for r in results:

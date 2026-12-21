@@ -9,8 +9,10 @@ const RECOVERY: &str = "2e7fb1b3-eb1c-4c0f-b588-5fd5fe5efe66";
 fn workflow(observe: Option<&str>) -> Workflow {
     serde_json::from_value(json!({
         "session_id":SESSION, "request_id":"coordinate-miss", "observe":observe,
-        "steps":[{"op":"click_at","x":10,"y":10,"frame_id":OLD}, {"op":"key","key":"enter","frame_id":OLD}]
-    })).unwrap()
+        "window":{"app":"editor"},
+        "steps":[{"op":"click_at","x":10,"y":10,"frame_id":OLD}, {"op":"key","key":"enter"}]
+    }))
+    .unwrap()
 }
 
 fn panel_status(recovery: bool) -> CallToolResult {

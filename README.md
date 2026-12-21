@@ -52,6 +52,7 @@ Linux Desktop MCP uses local stdio and a user-private Unix socket. The client ca
 - [Headless fixture](docs/local-clients.md#try-the-fixture) demonstrates MCP screenshot delivery with the bundled sample image.
 - [Linux user guide](docs/user-guide.md) covers optional input, local descriptions, troubleshooting and removal.
 - [MCP tool reference](docs/tool-reference.md) covers capability checks, accessibility, workflow steps, live input and the headless fixture.
+- [Architecture and design review](docs/architecture.md) explains which decisions belong to the agent and how the panel checks input.
 - [Development](docs/development.md), [contributing](CONTRIBUTING.md), [acceptance](docs/acceptance.md), and the [roadmap](ROADMAP.md) cover builds, tests and platform qualification.
 - [macOS development preview](docs/macos.md) covers the separate native panel and permission flow.
 - [Bug and feedback forms](https://github.com/dhayes/magic-conch/issues/new/choose) are for ordinary issues. Use the [security policy](SECURITY.md) for a suspected vulnerability.

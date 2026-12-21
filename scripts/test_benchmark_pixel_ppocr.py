@@ -108,13 +108,12 @@ class PixelRegionRecognition(unittest.TestCase):
 
             spans = [(4, 1, 29, 9), (50, 1, 75, 9)]
 
-            def fallback(image, label):
+            def fallback(image):
                 self.assertEqual(image.getextrema(), ((255, 255),) * 3)
-                self.assertEqual(label, "Save")
-                return spans
+                return [[("Save", box)] for box in spans]
 
             result = BENCH["locate_image"](
-                path, "Save", "line", propose, self.fail, PP, fallback
+                path, "Save", None, propose, self.fail, PP, fallback
             )
             self.assertEqual(result["status"], "ambiguous")
             self.assertEqual(
@@ -126,6 +125,29 @@ class PixelRegionRecognition(unittest.TestCase):
             self.assertEqual(
                 result["matches"], [{"bounds": box, "occurrences": 1} for box in spans]
             )
+
+    def test_recognizer_order_preserves_explicit_matching_policy(self):
+        # The same line is read by PP alone, or by Tesseract after a PP miss.
+        # A substring in a longer line must never become a whole-line hint.
+        box = (0, 0, 80, 10)
+        words = [[("Öffnen", (0, 0, 36, 10)), ("als…", (40, 0, 80, 10))]]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.png"
+            Image.new("RGB", (80, 10)).save(path)
+            for mode in ("words", "line", None):
+                for query in ("Öffnen", "Öffnen  als…", "Öffnen als"):
+                    for primary_hit in (True, False):
+                        with self.subTest(mode=mode, query=query, primary=primary_hit):
+                            result = BENCH["locate_image"](
+                                path, query, mode, lambda image: [box],
+                                lambda image, bounds: "Öffnen als…" if primary_hit else "",
+                                PP, lambda image: words,
+                            )
+                            hit = query == "Öffnen  als…" or (query == "Öffnen" and mode != "line")
+                            self.assertEqual(result["status"], "one_hint" if hit else "no_match_observed")
+                            if mode:
+                                self.assertEqual(result["match_mode"], mode)
+                            self.assertFalse(result["eligible_for_input"])
 
     @unittest.skipUnless(
         os.environ.get("PP_OCR_TEST_WEIGHTS"), "requires the fixed local PP-OCRv6 model"

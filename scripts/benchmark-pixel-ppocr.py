@@ -18,7 +18,8 @@ import tempfile
 from time import perf_counter
 
 from PIL import Image
-from perception_worker import distinct_hits, recognize_boxes
+from benchmark_ocr import centres, find_spans, read_words
+from perception_worker import distinct_hits, recognize_boxes, scan_ocr
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -30,11 +31,18 @@ def pixel_predictions(image, query, propose, predict):
     return recognize_boxes(image, query, boxes, predict)
 
 
+def match_modes(mode):
+    # An explicit mode follows the live tool across both stages. With no
+    # selection retain the original mixed-policy benchmark for comparison.
+    return (mode, mode) if mode else ("line", "words")
+
+
 def locate_image(path, query, match_mode, propose, predict, ppocr, fallback=None):
+    pp_mode, tess_mode = match_modes(match_mode)
     image = ppocr["load_local_png"](path, [])
     result = {
         "coverage": "observed_text_only",
-        "match_mode": match_mode,
+        "match_mode": pp_mode,
         "source": "ppocr_pixel_regions",
         "fallback_used": False,
         "bounds_semantics": "whole_pixel_proposal_xyxy_exclusive",
@@ -56,25 +64,17 @@ def locate_image(path, query, match_mode, propose, predict, ppocr, fallback=None
             "reason": "proposal budget exceeded",
         }
     result["proposals"] = len(boxes)
-    try:
-        total_pixels = sum(ppocr["check_box"](image.size, box) for box in boxes)
-    except ValueError as error:
-        return {**result, "status": "skipped_limit", "reason": str(error)}
-    if total_pixels > ppocr["MAX_TOTAL_REGION_PIXELS"]:
-        return {
-            **result,
-            "status": "skipped_limit",
-            "reason": "total crop pixel budget exceeded",
-        }
-    _, words, lines = recognize_boxes(image, query, boxes, predict)
-    hits = lines if match_mode == "line" else words
+    scan = scan_ocr(image, query, pp_mode, predict, boxes)
+    if scan["status"] == "limit":
+        return {**result, "status": "skipped_limit", "reason": "PP-OCR work budget exceeded"}
+    hits = scan["matches"]
     if not hits and fallback is not None:
         # Keep the same decoded visible frame even if the user's file changes.
-        hits = [(box, 1) for box in fallback(image, query)]
+        hits = [(box, 1) for box in find_spans(fallback(image), query, tess_mode)]
         result.update(
             source="tesseract_full_frame",
             fallback_used=True,
-            match_mode="words",
+            match_mode=tess_mode,
             bounds_semantics="recognized_word_span_xyxy_exclusive",
         )
     result["matches"] = [{"bounds": box, "occurrences": count} for box, count in hits]
@@ -93,8 +93,7 @@ def scored(hits, gold, score):
     if any(n > 1 for _, n in hits):
         outcome = "ambiguous"
     else:
-        points = [((a + c - 1) // 2, (b + d - 1) // 2) for (a, b, c, d), _ in hits]
-        outcome = score(points, gold)
+        outcome = score(centres(box for box, _ in hits), gold)
     return {
         "outcome": outcome,
         "matches": [{"bounds": box, "occurrences": n} for box, n in hits],
@@ -165,15 +164,15 @@ def main():
     parser.add_argument(
         "--match",
         choices=("line", "words"),
-        default="line",
-        help="for --image, match a whole line (default) or consecutive whole words",
+        help="use this mode for both stages (omit for historical PP line then Tesseract words)",
     )
     parser.add_argument(
         "--fallback-tesseract",
         action="store_true",
-        help="search the full visible image for whole words only after no PP-OCR match",
+        help="search the same visible frame only after no PP-OCR match",
     )
     args = parser.parse_args()
+    pp_mode, tess_mode = match_modes(args.match)
     if (args.image is None) != (args.label is None):
         parser.error("--image and --label must be used together")
     if args.label is not None and (
@@ -188,11 +187,8 @@ def main():
     try:
         predict, metadata = ppocr["load_recognizer"](args.weights)
 
-        def tesseract_spans(image, query):
-            return regions["find_spans"](regions["read_words"](image), query)
-
         def locate(path, query):
-            fallback = tesseract_spans if args.fallback_tesseract else None
+            fallback = read_words if args.fallback_tesseract else None
             return locate_image(
                 path, query, args.match, regions["rectangles"], predict, ppocr, fallback
             )
@@ -206,7 +202,8 @@ def main():
                     {
                         "type": "setup",
                         "pipeline": "ppocr_then_tesseract_on_miss",
-                        "ppocr_match": args.match,
+                        "ppocr_match": pp_mode,
+                        "tesseract_match": tess_mode,
                         "samples": args.samples,
                         "model": metadata,
                         "canvas": "white",
@@ -232,6 +229,7 @@ def main():
                 "model": metadata,
                 "canvas": "white",
                 "region_bounds": "xyxy_exclusive",
+                "tesseract_match": tess_mode,
                 "actions": 0,
             }
         ),
@@ -253,9 +251,7 @@ def main():
                 start = perf_counter()
                 text_hits = [
                     (box, 1)
-                    for box in regions["find_spans"](
-                        regions["read_words"](visible_png), query
-                    )
+                    for box in find_spans(read_words(visible_png), query, tess_mode)
                 ]
                 tess_times.append((preparation + perf_counter() - start) * 1000)
                 outputs = (count, words, lines, text_hits)

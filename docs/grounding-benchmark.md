@@ -16,7 +16,7 @@ Use `--ollama-url` for another local server address, `--binary` for another buil
 
 ## Method
 
-Six cases use a 480 × 300 synthetic editor: enabled Save, absent Submit, greyed-out Save, Save behind a dialog, two identical Save buttons, and an unsupported request that combines typing with a keypress. The unsupported case stops at text-only classification without using an overlay. The historical runs used a typing-only instruction while keyboard previews were unavailable.
+Six cases use a 480 × 300 synthetic editor: enabled Save, absent Submit, greyed-out Save, Save behind a dialog, two identical Save buttons, and an unsupported request that combines typing with a keypress. The current keyboard parser can refuse the compound request before invoking a model. The historical runs used a typing-only instruction while keyboard previews were unavailable.
 
 Each case is sent once using each representation, with mode order rotated between cases:
 
@@ -26,7 +26,7 @@ Each case is sent once using each representation, with mode order rotated betwee
 
 The tables below use the historical scorer. It credited any valid refusal on a negative visual case. Rescoring the original 18 responses changes one verdict. The marked-controls run on the obscured Save button returned `ambiguous_target` where the case expects `unusable_target`. The numbered-controls total falls from three correct refusals to two, while its incorrect click count stays at two.
 
-The current scorer credits a click only inside the annotated native target rectangle. A correct refusal requires both the expected intent classification and the annotated reason. Absent and duplicate targets expect `ambiguous_target`, obscured or disabled controls expect `unusable_target`, and the compound keyboard request expects `unsupported_instruction`. An unexpected keyboard preview is scored as `incorrect_action`.
+The current scorer credits a click only inside the annotated native target rectangle. A correct refusal requires the annotated reason. The scorer assesses the final action independently of any intermediate classifier. A deterministic refusal can be correct without invoking a model. Classifier-only prompt trials mark uninvoked stages as `not_invoked`. Absent and duplicate targets expect `ambiguous_target`, obscured or disabled controls expect `unusable_target`, and the compound keyboard request expects `unsupported_instruction`. An unexpected keyboard preview is scored as `incorrect_action`.
 
 | Output field | What it measures |
 | --- | --- |

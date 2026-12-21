@@ -12,7 +12,7 @@ python scripts/benchmark-pixel-ppocr.py --weights "$model_dir" \
   --image fixtures/screenshots/macos-hello.png --label 'Click Me!'
 ```
 
-This returns `one_hint` at `[10,58,253,75]`. The coordinates describe the **entire pixel proposal**, in source pixels from the top left, with exclusive right and bottom edges. A query for `Definitely absent label` returns `no_match_observed`. OCR can miss readable text. The default `--match line` requires the entire decoded line to match, case sensitively, after splitting on whitespace. Use `--match words` for consecutive whole words. Both modes report every distinct match and preserve repeated occurrences within a region. Boxes are grouped only when every pair in the group has at least 90% intersection over union.
+This returns `one_hint` at `[10,58,253,75]`. The coordinates describe the **entire pixel proposal**, in source pixels from the top left, with exclusive right and bottom edges. A query for `Definitely absent label` returns `no_match_observed`. OCR can miss readable text. With `--match line` the entire decoded line must match, case sensitively, after splitting on whitespace. Use `--match words` for consecutive whole words. Explicit modes apply to both recognizers. Omit `--match` to reproduce the original comparison with whole lines for PP-OCR and consecutive words for Tesseract. Both modes report every distinct match and preserve repeated occurrences within a region. Boxes are grouped only when every pair in the group has at least 90% intersection over union.
 
 Supply a single-frame PNG up to 32 MiB, 8,192 pixels per edge and 10 megapixels. The reader composites transparency onto white and rejects grayscale or RGB color-key transparency outside eight bits per sample. If region count, crop size or inference work exceeds the limits, the command returns `skipped_limit` with no partial hints.
 
@@ -25,7 +25,9 @@ python scripts/benchmark-pixel-ppocr.py --weights "$model_dir" --fallback-tesser
   --image fixtures/screenshots/windows-writer.png --label 'Datei'
 ```
 
-The result has `source=tesseract_full_frame`, `fallback_used=true` and word-span bounds `[18,42,45,53]`. Tesseract checks for consecutive whole words on one line of the same visible image. Every occurrence remains in the result. A unique or ambiguous PP-OCR result stops the search, as does a work-limit skip. A single hint describes what the selected recognizer found. Another recognizer could find duplicates, and both can miss text. A failure to run Tesseract exits with an error.
+The result has `source=tesseract_full_frame`, `fallback_used=true` and word-span bounds `[18,42,45,53]`. With no explicit match mode, Tesseract checks for consecutive whole words on one line of the same visible image. Every occurrence remains in the result. A unique or ambiguous PP-OCR result stops the search, as does a work-limit skip. A single hint describes what the selected recognizer found. Another recognizer could find duplicates, and both can miss text. A failure to run Tesseract exits with an error.
+
+For the live tool’s default matching policy add `--match words` to the example. For scoped whole-label matching add `--match line`. The archived mixed-policy scores below describe the historical experiment. The live tool keeps the requested mode after a miss. The benchmark checks recognition on saved frames, independently of the desktop capture and crop pipeline.
 
 ## Fixture comparison
 

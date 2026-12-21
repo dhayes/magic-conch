@@ -6,11 +6,9 @@ This benchmark processes public fixtures and produces text-location hints. It ne
 """
 
 import argparse
-import csv
 import io
 import json
 import math
-import os
 import runpy
 import subprocess
 import tempfile
@@ -21,58 +19,13 @@ from time import perf_counter
 
 import numpy as np
 from PIL import Image, ImageOps
+from benchmark_ocr import centres, find_spans, read_words
 from perception_worker import rectangles
 
 from ocr_candidate_boxes import bounded_file, visible_rgb
 
 
 MAX_PNG_BYTES = 64 * 1024 * 1024
-
-
-def read_words(image):
-    if isinstance(image, Path):
-        source, payload = str(image), None
-    elif isinstance(image, bytes):
-        source, payload = "stdin", image
-    else:
-        data = io.BytesIO()
-        image.save(data, format="PNG")
-        source, payload = "stdin", data.getvalue()
-    result = subprocess.run(
-        ["tesseract", source, "stdout", "-l", "eng", "--psm", "11", "tsv"],
-        input=payload,
-        capture_output=True,
-        check=True,
-        timeout=60,
-        env={**os.environ, "OMP_THREAD_LIMIT": "1"},
-    )
-    lines = {}
-    for row in csv.DictReader(
-        io.StringIO(result.stdout.decode()), delimiter="\t", quoting=csv.QUOTE_NONE
-    ):
-        if row["level"] == "5" and row["text"]:
-            line = tuple(
-                row[key] for key in ("page_num", "block_num", "par_num", "line_num")
-            )
-            x, y, w, h = (int(row[key]) for key in ("left", "top", "width", "height"))
-            if w > 0 and h > 0:
-                lines.setdefault(line, []).append((row["text"], (x, y, x + w, y + h)))
-    return lines.values()
-
-
-def find_spans(lines, query):
-    words = query.split()
-    for line in lines:
-        for start in range(len(line) - len(words) + 1):
-            span = line[start : start + len(words)]
-            if [text for text, _ in span] == words:
-                boxes = [box for _, box in span]
-                yield (
-                    min(b[0] for b in boxes),
-                    min(b[1] for b in boxes),
-                    max(b[2] for b in boxes),
-                    max(b[3] for b in boxes),
-                )
 
 
 def region_spans(image, query):
@@ -242,10 +195,7 @@ def benchmark(repo, samples, suite):
                     ("combined", merged, end - start),
                 ]
                 for key, spans, seconds in measurements:
-                    points = [
-                        (math.floor((x + r - 1) / 2), math.floor((y + b - 1) / 2))
-                        for x, y, r, b in spans
-                    ]
+                    points = centres(spans)
                     outcome = baseline["score"](points, gold)
                     data[key] = {"matches": len(points), "outcome": outcome}
                     times[key].append(1000 * seconds)

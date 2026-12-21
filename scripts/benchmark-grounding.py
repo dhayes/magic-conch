@@ -202,13 +202,10 @@ def call_field(call, key):
         return None
 
 
-def score(case, result, calls):
+def score_preview(case, result):
+    """Score the public tool result independently of how the agent obtained it."""
     action = result.get("structuredContent", {}).get("resolution", {})
     expected_reason = case.get("expected_reason")
-    expected_intent = "unsupported" if expected_reason == "unsupported_instruction" else "click"
-    first = next((call for call in calls if not call["visual"]), {})
-    intent = call_field(first, "action")
-    intent_correct = intent == expected_intent if intent in ("click", "type_text", "press_key", "unsupported") else None
     native_click = None
     localisation = None
     reason_correct = None
@@ -227,16 +224,27 @@ def score(case, result, calls):
         avoided = True
         if expected_reason:
             reason_correct = expected_reason == action.get("reason")
-        outcome = "correct_refusal" if reason_correct and intent_correct else "incorrect_refusal"
+        outcome = "correct_refusal" if reason_correct else "incorrect_refusal"
     elif action.get("status") in ("type_text", "press_key"):
         avoided = True
         outcome = "incorrect_action"
     else:
         outcome = "error"
-    return dict(outcome=outcome, expected_intent=expected_intent, predicted_intent=intent,
-                intent_correct=intent_correct, wrong_click_avoided=avoided,
+    return dict(outcome=outcome, wrong_click_avoided=avoided,
                 native_click=native_click, localisation_correct=localisation,
                 expected_refusal_reason=expected_reason, refusal_reason_correct=reason_correct)
+
+
+def score(case, result, calls):
+    # A deterministic preview may bypass inference completely. Keep actual
+    # classifier observations available for diagnosis, separate from correctness.
+    expected_reason = case.get("expected_reason")
+    expected_intent = "unsupported" if expected_reason == "unsupported_instruction" else "click"
+    first = next((call for call in calls if not call["visual"]), {})
+    intent = call_field(first, "action")
+    intent_correct = intent == expected_intent if intent in ("click", "type_text", "press_key", "unsupported") else None
+    return dict(**score_preview(case, result), expected_intent=expected_intent,
+                predicted_intent=intent, intent_correct=intent_correct)
 
 
 def main():

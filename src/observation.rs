@@ -25,6 +25,7 @@ pub(crate) static MODEL_CALLS: std::sync::atomic::AtomicUsize =
 
 const MAX_QUESTION_CHARS: usize = 1000;
 
+#[cfg(any(test, feature = "macos", all(target_os = "linux", feature = "desktop")))]
 /// Discover controls in the currently focused window of the active display grant.
 #[derive(Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -49,6 +50,7 @@ pub(crate) struct WindowInspection {
     pub(crate) document_only: bool,
 }
 
+#[cfg(any(test, feature = "macos", all(target_os = "linux", feature = "desktop")))]
 impl WindowInspection {
     pub(crate) fn validate(&self) -> Result<(), &'static str> {
         if self.session_id.as_ref().is_some_and(|s| {
@@ -220,19 +222,21 @@ pub(crate) async fn describe_rendered_frame(
     let preprocess_ms = start.elapsed().as_millis();
     let inference = Instant::now();
     let (mut result, scope) = match request {
-        None => return Ok(json!(model.describe(frame_id, &image).await?)),
+        None => (json!(model.describe(frame_id, &image).await?), None),
         Some(VisualRequest::Question(question)) => (
             json!(model.answer(&question.0, &image).await?),
-            "focused_question",
+            Some("focused_question"),
         ),
         Some(VisualRequest::Locate(target)) => (
             visual_location(model.locate(&target.0, &image).await?, native_size),
-            "visual_location",
+            Some("visual_location"),
         ),
     };
     result["frame_id"] = json!(frame_id);
     result["source"] = json!("vision");
-    result["coverage"] = json!({"scope":scope});
+    if let Some(scope) = scope {
+        result["coverage"] = json!({"scope":scope});
+    }
     result["timing_ms"] = json!({
         "preprocess": preprocess_ms,
         "model_request": inference.elapsed().as_millis(),
