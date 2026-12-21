@@ -104,7 +104,7 @@ def main():
             first = None
             for _ in range(args.samples):
                 start = perf_counter()
-                points = OCR["centres"](OCR["find_spans"](OCR["read_words"](path), label))
+                points = matches(OCR["read_tsv"](path), label)
                 times.append((perf_counter() - start) * 1000)
                 if first is not None and first != points:
                     raise RuntimeError(f"OCR result changed across samples for {name}")

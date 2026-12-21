@@ -2,16 +2,14 @@
 """Compare exact OCR labels using a contact sheet of all annotated candidates per screenshot."""
 
 import argparse
-import io
 import json
-import os
 from statistics import median
 import subprocess
 from time import perf_counter
 
 from PIL import Image, ImageOps
 
-from benchmark_ocr import find_spans, parse_words
+from benchmark_ocr import find_spans, parse_words, read_tsv
 import ocr_candidate_boxes as bench
 
 
@@ -59,19 +57,9 @@ def matched_controls(tsv, regions, query):
     })
 
 
-def recognize(source, boxes, query, env):
+def recognize(source, boxes, query):
     sheet, regions = contact_sheet(source, boxes)
-    image = io.BytesIO()
-    sheet.save(image, format="PNG")
-    tsv = subprocess.run(
-        ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "6", "tsv"],
-        input=image.getvalue(),
-        capture_output=True,
-        check=True,
-        env=env,
-        timeout=30,
-    )
-    return matched_controls(tsv.stdout.decode(), regions, query)
+    return matched_controls(read_tsv(sheet, psm=6, timeout=30), regions, query)
 
 
 def main():
@@ -85,7 +73,6 @@ def main():
         json.loads(line) for line in bench.FULL_FRAME_RESULTS.read_text().splitlines()
     ]
     baseline = {row["case"]: row for row in old_rows if "case" in row}
-    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
     bench.emit(
         {
             "experiment": "annotation_candidate_bounds",
@@ -111,7 +98,7 @@ def main():
         for _ in range(args.samples):
             start = perf_counter()
             with Image.open(bench.FIXTURES / case["image"]) as source:
-                hits = recognize(bench.visible_rgb(source), case["boxes"], query, env)
+                hits = recognize(bench.visible_rgb(source), case["boxes"], query)
             times.append((perf_counter() - start) * 1000)
             predictions.append(hits)
         if any(result != predictions[0] for result in predictions):

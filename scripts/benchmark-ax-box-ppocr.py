@@ -12,13 +12,13 @@ import io
 import json
 from pathlib import Path
 import re
-import runpy
 from time import perf_counter
 
 from PIL import Image
 
 import ocr_candidate_boxes as bench
 from ocr_candidate_boxes import bounded_file
+from perception_worker import array_for_line, cpu_options, decode_line
 
 
 MANIFEST = bench.ROOT / "docs" / "ppocr-tiny-manifest.json"
@@ -81,10 +81,7 @@ def load_recognizer(model_dir):
     if config["PostProcess"]["name"] != "CTCLabelDecode":
         raise ValueError("unexpected recognition decoder")
     characters = [*config["PostProcess"]["character_dict"], " "]
-    stock = runpy.run_path(str(bench.ROOT / "scripts" / "benchmark-scoped-ocr.py"))
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 1
-    options.inter_op_num_threads = 1
+    options = cpu_options(ort, 1)
     start = perf_counter()
     session = ort.InferenceSession(model, options, providers=["CPUExecutionProvider"])
     load_ms = 1000 * (perf_counter() - start)
@@ -92,9 +89,9 @@ def load_recognizer(model_dir):
 
     def predict(image, box):
         check_box(image.size, box)
-        tensor = stock["array_for_line"](image, box, MODEL_HEIGHT, 320)
+        tensor = array_for_line(image, box, MODEL_HEIGHT, 320)
         logits = session.run(None, {input_name: tensor})[0][0]
-        return stock["decode_line"](logits, characters)
+        return decode_line(logits, characters)
 
     return predict, {
         "upstream_commit": manifest["revision"],

@@ -6,6 +6,7 @@ independent of the experiment's scoring and any associated control state.
 
 import csv
 import io
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -23,7 +24,7 @@ def parse_words(tsv):
     return lines.values()
 
 
-def read_words(image):
+def read_tsv(image, *, psm=11, timeout=60):
     if isinstance(image, Path):
         source, payload = str(image), None
     elif isinstance(image, bytes):
@@ -33,14 +34,18 @@ def read_words(image):
         image.save(data, format="PNG")
         source, payload = "stdin", data.getvalue()
     result = subprocess.run(
-        ["tesseract", source, "stdout", "-l", "eng", "--psm", "11", "tsv"],
+        ["tesseract", source, "stdout", "-l", "eng", "--psm", str(psm), "tsv"],
         input=payload,
         capture_output=True,
         check=True,
-        timeout=60,
+        timeout=timeout,
         env={**os.environ, "OMP_THREAD_LIMIT": "1"},
     )
-    return parse_words(result.stdout.decode())
+    return result.stdout.decode()
+
+
+def read_words(image):
+    return parse_words(read_tsv(image))
 
 
 def find_spans(lines, query, mode="words"):
@@ -64,4 +69,4 @@ def find_spans(lines, query, mode="words"):
 
 
 def centres(spans):
-    return [((x + r - 1) // 2, (y + b - 1) // 2) for x, y, r, b in spans]
+    return [(math.floor((x + r - 1) / 2), math.floor((y + b - 1) / 2)) for x, y, r, b in spans]
