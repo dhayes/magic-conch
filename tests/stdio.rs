@@ -98,6 +98,21 @@ async fn fixture_mode_returns_the_bundled_png_over_stdio() {
         assert!(tools.iter().any(|tool| tool["name"] == "desktop_status"));
         assert!(tools.iter().any(|tool| tool["name"] == "screenshot"));
         assert!(tools.iter().any(|tool| tool["name"] == "describe_screen"));
+        assert!(tools.iter().any(|tool| tool["name"] == "desktop_action"));
+
+        // Inventory and dispatch must agree. Fixture pixels do not grant live input.
+        send(
+            &mut input,
+            json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{
+                "name":"click","arguments":{
+                    "session_id":"fixture","frame_id":"fixture:test-editor","x":10,"y":10
+                }
+            }}),
+        )
+        .await;
+        let refused = response(&mut output, 5).await;
+        assert_eq!(refused["error"]["code"], -32602);
+        assert!(refused.get("result").is_none());
 
         assert_structured_text(
             &call(&mut input, &mut output, 3, "desktop_status").await,
@@ -370,7 +385,10 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
             start(&["--desktop-mcp"], &[("XDG_RUNTIME_DIR", "")]).await;
         let listed = request(&mut input, &mut output, 2, "tools/list", json!({})).await;
         let tools = listed["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 22);
         for name in [
+            "locate_screen_text",
+            "suggest_window_control",
             "desktop_action",
             "desktop_status",
             "desktop_steps",
@@ -399,14 +417,10 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
         assert!(required.iter().any(|field| field == "request_id"));
         assert!(required.iter().any(|field| field == "steps"));
         assert_eq!(sequence["inputSchema"]["properties"]["steps"]["maxItems"], 22);
-        assert!(sequence["description"].as_str().unwrap().contains("completed prefix"));
-        assert!(sequence["description"].as_str().unwrap().contains("Put a frame-based gesture first, then use referenced controls or window-scoped keys"));
-        assert!(sequence["description"].as_str().unwrap().contains("actionable requires observe_query"));
-        assert!(sequence["inputSchema"]["properties"]["observe_query"]["description"]
-            .as_str().unwrap().contains("Required with observe: actionable"));
-        let screenshot = tools.iter().find(|tool| tool["name"] == "screenshot").unwrap();
-        assert!(screenshot["description"].as_str().unwrap().contains("reuse accessible evidence"));
-        assert!(screenshot["description"].as_str().unwrap().contains("Resume batching known actions"));
+        let fields = &sequence["inputSchema"]["properties"];
+        for field in ["session_id", "observe", "observe_query", "window", "wait_for"] {
+            assert!(fields.get(field).is_some(), "missing {field}");
+        }
         for name in ["click", "move_and_click"] {
             let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
             let schema = &tool["inputSchema"];
@@ -417,19 +431,25 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
                 .unwrap()
                 .iter()
                 .all(|name| name != "expected_result"));
-            let description = tool["description"].as_str().unwrap();
-            assert!(description.contains("try click_accessible first when supported"));
-            assert!(description.contains("even if its label comes from a screenshot"));
-            if name == "click" {
-                assert!(description.starts_with("Use when the target pixels must still match"));
-                assert!(description.contains("at the sharing panel's selected pace"));
-                assert!(description.contains("desktop_status.input_pace"));
-            } else {
-                assert!(description.starts_with("Default for ordinary coordinate clicks"));
-                assert!(description.contains("The panel checks it before moving"));
-                assert!(description.contains("selected pace in one gesture"));
-            }
-            assert!(description.contains("recovery_frame"));
+            assert!(schema["properties"].get("verification_region").is_some());
+        }
+        // Reject contradictory guards before contacting the panel, even if a
+        // valid prefix could otherwise have dispatched an event.
+        let viewed = json!({"op":"click_at","frame_id":"d92306e4-2a43-4319-8261-f5200d958b58","x":1,"y":2});
+        for (id, steps) in [
+            (150, json!([viewed, viewed])),
+            (151, json!([{"op":"type","text":"αβ"}, viewed])),
+            (152, json!([{"op":"key","key":"tab"}, viewed])),
+        ] {
+            let rejected = request(
+                &mut input, &mut output, id, "tools/call",
+                json!({"name":"desktop_steps","arguments":{
+                    "request_id":format!("guard-{id}"),"window":{"app":"sample"},"steps":steps
+                }}),
+            ).await;
+            let fields = &rejected["structuredContent"];
+            assert_eq!(fields["status"], "invalid_request", "{rejected}");
+            assert_eq!(fields["input_dispatch"], "not_dispatched");
         }
         let missing_query = request(
             &mut input, &mut output, 170, "tools/call",
@@ -440,7 +460,7 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
         let data = &missing_query["structuredContent"];
         assert_eq!(data["status"], "invalid_request");
         assert_eq!(data["input_dispatch"], "not_dispatched");
-        assert!(data["next_action"].as_str().unwrap().contains("Reuse any references or frame"));
+        assert!(data["next_action"].is_string());
         assert!(data.get("observation").is_none());
         for (count, expected) in [(22, "unavailable"), (23, "invalid_request")] {
             let result = request(
@@ -462,23 +482,15 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
         assert!(schema["properties"].get("verification_region").is_some());
         assert!(schema["properties"].get("expected_result").is_none());
         assert_eq!(schema["additionalProperties"], false);
-        assert!(right_click["description"].as_str().unwrap().contains("context menu"));
         let drag = tools.iter().find(|tool| tool["name"] == "drag").unwrap();
         let schema = &drag["inputSchema"];
         assert_eq!(schema["required"], json!(["session_id", "frame_id", "start", "end"]));
         assert_eq!(schema["additionalProperties"], false);
-        assert!(drag["description"].as_str().unwrap().contains("native left button"));
         let accessible = tools.iter().find(|tool| tool["name"] == "click_accessible").unwrap();
-        let description = accessible["description"].as_str().unwrap();
-        assert!(description.contains("intended focused shared window"));
-        assert!(description.contains("A name read from a screenshot can be used directly"));
-        assert!(description.contains("After sent, continue when the next tool checks its target"));
-        assert!(description.contains("After a definite miss"));
-        assert!(description.contains("Observe possible side effects before retrying"));
         let direct = &accessible["inputSchema"];
         assert_eq!(direct["required"], json!(["session_id"]));
         assert!(direct["properties"].get("image_result").is_none());
-        for field in ["control", "expected_result", "expected_focus_ref"] {
+        for field in ["control", "target_ref", "transition", "expected_result", "expected_focus_ref"] {
             assert!(direct["properties"].get(field).is_some());
         }
         for name in ["type_text", "press_key", "press_shortcut"] {
@@ -486,9 +498,8 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
             let schema = &tool["inputSchema"];
             assert!(schema["properties"].get("expected_focus_ref").is_some());
             assert!(!schema["required"].as_array().unwrap().iter().any(|field| field == "expected_focus_ref"));
-            let description = tool["description"].as_str().unwrap();
-            assert!(description.contains("supports_expected_focus"));
-            assert!(description.contains("for one keyboard action"));
+            assert!(schema["properties"].get("frame_id").is_some());
+            assert!(schema["properties"].get("idempotency_key").is_some());
         }
         assert!(direct["properties"].get("frame_id").is_none());
         let status = call(&mut input, &mut output, 3, "desktop_status").await;
@@ -545,7 +556,7 @@ async fn desktop_adapter_reports_unavailable_with_an_invalid_runtime_directory()
                 }
             }
         }
-        for (id, name) in [(13, "click"), (14, "move_and_click")] {
+        for (id, name) in [(17, "click"), (18, "move_and_click")] {
             let verified = request(
                 &mut input,
                 &mut output,
@@ -619,6 +630,11 @@ async fn describes_fixture_through_local_ollama_api() {
     let result = describe_with_stub(router, "3000").await;
     let mut expected = observation;
     expected["frame_id"] = json!("fixture:test-editor");
+    expected["source"] = json!("vision");
+    let timing = &result["structuredContent"]["timing_ms"];
+    assert!(timing["preprocess"].is_u64());
+    assert!(timing["model_request"].is_u64());
+    expected["timing_ms"] = timing.clone();
     expected["coverage"] = json!({
         "scope":"selective_overview", "text_is_excerpted":true,
         "control_limit_reached":false, "text_limit_reached":false
@@ -1369,60 +1385,87 @@ async fn visual_location_uses_one_model_request_and_returns_original_frame_pixel
         atomic::{AtomicUsize, Ordering},
     };
 
-    timeout(Duration::from_secs(10), async {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port().to_string();
-        let calls = Arc::new(AtomicUsize::new(0));
-        let model_calls = calls.clone();
-        let router = Router::new().route(
-            "/api/chat",
-            post(move |Json(body): Json<Value>| {
-                model_calls.fetch_add(1, Ordering::Relaxed);
-                async move {
-                    let messages = body["messages"].as_array().unwrap();
-                    assert_eq!(messages.len(), 2);
-                    assert_eq!(messages[0]["role"], "system");
-                    assert_eq!(messages[1]["content"], "Second thumbnail in the top row");
-                    let images = messages[1]["images"].as_array().unwrap();
-                    assert_eq!(images.len(), 1);
-                    let image = STANDARD.decode(images[0].as_str().unwrap()).unwrap();
-                    assert_eq!(png::Decoder::new(Cursor::new(image)).read_info().unwrap().info().size(), (960, 540));
-                    assert_eq!(body["format"]["properties"]["x"]["maximum"], 1000);
-                    assert_eq!(body["format"]["properties"]["y"]["minimum"], 0);
-                    let answer = json!({
-                        "status":"located","target":"Second thumbnail","x":500,"y":500,
-                        "bounds":{"left":250,"top":250,"right":750,"bottom":750}
-                    });
-                    Json(json!({"message":{"content":answer.to_string()}}))
-                }
-            }),
-        );
-        let stub = tokio::spawn(async { axum::serve(listener, router).await.unwrap() });
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/screenshots/ubuntu-gnome.png");
-        let (mut server, mut input, mut output) = start(
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let model_calls = calls.clone();
+    let router = Router::new().route(
+        "/api/chat",
+        post(move |Json(body): Json<Value>| {
+            model_calls.fetch_add(1, Ordering::Relaxed);
+            async move {
+                let messages = body["messages"].as_array().unwrap();
+                assert_eq!(messages.len(), 2);
+                assert_eq!(messages[0]["role"], "system");
+                assert_eq!(messages[1]["content"], "Second thumbnail in the top row");
+                let images = messages[1]["images"].as_array().unwrap();
+                assert_eq!(images.len(), 1);
+                let image = STANDARD.decode(images[0].as_str().unwrap()).unwrap();
+                let input = png::Decoder::new(Cursor::new(image)).read_info().unwrap();
+                assert_eq!(input.info().size(), (960, 540));
+                assert_eq!(body["format"]["properties"]["x"]["maximum"], 1000);
+                assert_eq!(body["format"]["properties"]["y"]["minimum"], 0);
+                let answer = json!({
+                    "status":"located","target":"Second thumbnail","x":500,"y":500,
+                    "bounds":{"left":250,"top":250,"right":750,"bottom":750}
+                });
+                Json(json!({"message":{"content":answer.to_string()}}))
+            }
+        }),
+    );
+    let stub = tokio::spawn(async { axum::serve(listener, router).await.unwrap() });
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/fixtures/screenshots/ubuntu-gnome.png"
+    );
+    // A slow image conversion should be distinguishable from adapter startup
+    // or an EOF drain that never completes. Retain the call's own deadline.
+    let (mut server, mut input, mut output) = timeout(
+        Duration::from_secs(10),
+        start(
             &["--fixture-image", path],
             &[("LINUX_DESKTOP_MCP_OLLAMA_PORT", &port)],
-        ).await;
-        let location = request(
-            &mut input, &mut output, 2, "tools/call",
-            json!({"name":"describe_screen","arguments":{"locate":"  Second thumbnail in the top row  "}}),
-        ).await;
-        let result = &location["structuredContent"];
-        assert_eq!(result["status"], "located");
-        assert_eq!(result["target"], "Second thumbnail");
-        assert_eq!(result["frame_id"], "fixture:custom");
-        assert_eq!(result["source"], "vision");
-        assert_eq!(result["pixel_size"], json!([1920,1080]));
-        assert_eq!(result["point"], json!({"x":960,"y":540}));
-        assert_eq!(result["bounds"], json!({"x":480,"y":270,"width":960,"height":540}));
-        assert_eq!(result["requires_screenshot_before_input"], true);
-        assert_eq!(calls.load(Ordering::Relaxed), 1);
-        drop(input);
-        assert!(server.wait().await.unwrap().success());
-        stub.abort();
-    })
+        ),
+    )
     .await
-    .expect("the visual location MCP test timed out");
+    .expect("visual fixture startup timed out");
+    let location = timeout(
+        Duration::from_secs(10),
+        request(
+            &mut input,
+            &mut output,
+            2,
+            "tools/call",
+            json!({"name":"describe_screen","arguments":{"locate":"  Second thumbnail in the top row  "}}),
+        ),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "visual location timed out after {} model calls",
+            calls.load(Ordering::Relaxed)
+        )
+    });
+    let result = &location["structuredContent"];
+    assert_eq!(result["status"], "located");
+    assert_eq!(result["target"], "Second thumbnail");
+    assert_eq!(result["frame_id"], "fixture:custom");
+    assert_eq!(result["source"], "vision");
+    assert_eq!(result["pixel_size"], json!([1920, 1080]));
+    assert_eq!(result["point"], json!({"x":960,"y":540}));
+    assert_eq!(
+        result["bounds"],
+        json!({"x":480,"y":270,"width":960,"height":540})
+    );
+    assert_eq!(result["requires_screenshot_before_input"], true);
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    drop(input);
+    let exit = timeout(Duration::from_secs(5), server.wait())
+        .await
+        .expect("visual fixture failed to stop on EOF")
+        .unwrap();
+    assert!(exit.success());
+    stub.abort();
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop"))]
@@ -1484,6 +1527,19 @@ async fn newer_adapter_checks_panel_capabilities_before_using_new_requests() {
             (
                 json!({"VerifiedModel":"Description"}),
                 json!({"summary":"An editor.","frame_id":"old-frame"}),
+            ),
+            // Exactly one status check covers capture, the question and the verified transport.
+            (
+                json!("Status"),
+                json!({"status":"sharing","capture_available":true,"supports_focused_description":true,"supports_verified_model":true}),
+            ),
+            (
+                json!({"VerifiedModel":{"FocusedDescription":"Which button is visible?"}}),
+                json!({"answer":"Save","frame_id":"old-frame"}),
+            ),
+            (
+                json!("Status"),
+                json!({"status":"sharing","capture_available":false,"supports_visual_location":true,"supports_verified_model":true}),
             ),
             (
                 json!("Status"),
@@ -1570,6 +1626,22 @@ async fn newer_adapter_checks_panel_capabilities_before_using_new_requests() {
         assert_description_error(&legacy, "Restart the sharing panel");
         let overview = call(&mut input, &mut output, 30, "describe_screen").await;
         assert_eq!(overview["structuredContent"]["summary"], "An editor.");
+        let answer = request(
+            &mut input,
+            &mut output,
+            33,
+            "tools/call",
+            json!({"name":"describe_screen","arguments":{"question":"Which button is visible?"}}),
+        ).await;
+        assert_eq!(answer["structuredContent"]["answer"], "Save");
+        let disabled = request(
+            &mut input,
+            &mut output,
+            34,
+            "tools/call",
+            json!({"name":"describe_screen","arguments":{"locate":"Save button"}}),
+        ).await;
+        assert_description_error(&disabled, "Start sharing");
         let unsupported = request(
             &mut input,
             &mut output,
@@ -1620,7 +1692,7 @@ async fn newer_adapter_checks_panel_capabilities_before_using_new_requests() {
             assert_eq!(result["structuredContent"]["status"], status);
             assert_eq!(result["structuredContent"]["input_dispatch"], dispatch);
         }
-        for (id, status, count) in [(12, "rejected_before_dispatch", 0), (13, "sent", 1)] {
+        for (id, status, count) in [(31, "rejected_before_dispatch", 0), (32, "sent", 1)] {
             let result = request(
                 &mut input,
                 &mut output,
@@ -1811,6 +1883,17 @@ async fn start(
     .await
 }
 
+// Live-only tool references common in navigation and recovery guidance.
+const LINUX_LIVE_TOOLS: [&str; 7] = [
+    "desktop_steps",
+    "click_accessible",
+    "move_and_click",
+    "inspect_desktop",
+    "press_shortcut",
+    "suggest_window_control",
+    "wait_for_control",
+];
+
 async fn start_command(
     mut command: Command,
     args: &[&str],
@@ -1845,38 +1928,12 @@ async fn start_command(
     let instructions = initialized["instructions"].as_str().unwrap();
     assert!(instructions.contains("desktop_status"));
     assert_platform_neutral(instructions);
-    match args.first().copied() {
-        Some("--desktop-mcp") => {
-            assert!(instructions.starts_with("Use accessibility first"));
-            for guidance in [
-                "click_accessible with its exact label",
-                "inspect_desktop for windows",
-                "reuse a valid reference or exact label",
-                "Use pixels while the target needs visual evidence",
-                "when focus or readiness changes",
-                "until the next decision needs new evidence",
-                "If only readiness is unknown, try one scoped inspection",
-                "move_and_click when supports_continuous_click is true",
-                "Use target_ref for a focused editable field",
-                "keyboard_frame_id for one keyboard action",
-                "For a definite pre-dispatch miss",
-                "For possible delivery, observe the effect",
-                "wait_for_control and use the returned session",
-                "recovery_frame image or take one screenshot",
-            ] {
-                assert!(
-                    instructions.contains(guidance),
-                    "Missing guidance: {guidance}"
-                );
-            }
-            assert!(!instructions.contains("new-tab button"));
-            assert!(!instructions.contains("screenshot after every"));
+    let live = matches!(args.first().copied(), Some("--desktop-mcp" | "--macos-mcp"));
+    assert_eq!(instructions.contains("recovery_frame"), live);
+    if args.first().copied() != Some("--desktop-mcp") {
+        for route in LINUX_LIVE_TOOLS {
+            assert!(!instructions.contains(route), "unsupported route {route}");
         }
-        Some("--macos-mcp") => {
-            assert!(instructions.contains("recovery_frame image or take one screenshot"));
-            assert!(!instructions.contains("move_and_click"));
-        }
-        _ => assert!(!instructions.contains("recovery_frame")),
     }
     send(
         &mut input,
@@ -1925,7 +1982,28 @@ async fn request(
     let message = response(output, id).await;
     assert!(message.get("error").is_none(), "MCP error: {message}");
     if method == "tools/list" {
-        assert_platform_neutral(&message["result"]["tools"].to_string());
+        let catalog = &message["result"]["tools"];
+        assert_platform_neutral(&catalog.to_string());
+        let mut names = std::collections::BTreeSet::new();
+        let tools = catalog.as_array().unwrap();
+        for tool in tools {
+            let name = tool["name"].as_str().unwrap();
+            assert!(names.insert(name), "duplicate tool {name}");
+            assert_eq!(tool["inputSchema"]["type"], "object", "{name}");
+        }
+        // Validate the actual tool references, independently of explanatory wording.
+        for tool in tools {
+            let description = tool["description"].as_str().unwrap();
+            assert!(!description.trim().is_empty());
+            for route in LINUX_LIVE_TOOLS {
+                if description.contains(route) {
+                    assert!(
+                        names.contains(route),
+                        "unavailable tool {route} in {description}"
+                    );
+                }
+            }
+        }
     }
     message["result"].clone()
 }

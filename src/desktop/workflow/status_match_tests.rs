@@ -68,8 +68,10 @@ async fn status_observation_preserves_partial_coverage_and_checks_grant() {
         let result = reply.structured_content.unwrap();
         assert_eq!(result["status"], "done");
         if session == SESSION {
+            assert_eq!(result["observation_status"], "partial");
             assert_eq!(result["observation"]["window"], fields);
         } else {
+            assert_eq!(result["observation_status"], "session_changed");
             assert_eq!(
                 result["observation"]["window"],
                 json!({"status":"session_changed"})
@@ -108,7 +110,7 @@ async fn status_observation_drops_errors_from_another_grant_and_preserves_untagg
 async fn explicit_control_interruption_stops_further_steps_and_observation_without_guidance() {
     let step = json!({"op":"key", "key":"enter", "frame_id":FRAME});
     for state in ["user_active", "stopped"] {
-        let batch = workflow(json!([step, step]));
+        let batch = workflow(json!([step, {"op":"wait","window":{"app":"editor"}}]));
         let reply = with_scripted_panel(vec![status(Some(true), false), status(Some(true), false),
             (json!({"InputV2":{"PressKey":{"session_id":SESSION,"key":"enter","frame_id":FRAME}}}),
              CallToolResult::structured(json!({"status":"sent", "key_events_confirmed":1,"control_state":state})))],

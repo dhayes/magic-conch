@@ -17,7 +17,7 @@ use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
 use crate::input::InputPace;
 
 use super::{
-    Controller, ModelState, Phase, ReadinessObservation, State,
+    Controller, ModelState, Phase, ObservationStamp, State,
     bridge::Socket,
     displays::Picker,
     model::{Preferences, VisionModel},
@@ -620,7 +620,7 @@ struct DesktopAccessibilityControls {
     enabled: Rc<Cell<HostAccessibility>>,
     enabling: Rc<Cell<bool>>,
     result: gtk::Label,
-    observation: Rc<RefCell<Option<ReadinessObservation>>>,
+    observation: Rc<RefCell<Option<ObservationStamp>>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

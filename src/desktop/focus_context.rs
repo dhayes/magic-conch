@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::net::UnixStream;
 
-use super::{Controller, Session, bridge};
+use super::{Controller, ObservationStamp, Session, State, bridge};
 use crate::input::KeyboardFocus;
 use crate::observation::{ControlQuery, ControlState};
 
@@ -60,6 +60,24 @@ fn unavailable(reason_code: &str) -> CallToolResult {
     CallToolResult::structured(json!({"status":"unavailable", "reason_code":reason_code}))
 }
 
+impl State {
+    // A window check can mint a new token, or confirm an existing field-bound
+    // token without replacing it or extending its lifetime.
+    fn checked_focus_token(
+        &mut self,
+        focus: KeyboardFocus,
+        observed_at: Instant,
+        prior: Option<&str>,
+    ) -> Option<String> {
+        let Some(token) = prior else {
+            return Some(self.remember_keyboard_focus(focus, observed_at, None));
+        };
+        let observation = self.current_keyboard_observation(token)?;
+        (observation.focus == focus && observation.focused_ref.is_some())
+            .then(|| token.to_owned())
+    }
+}
+
 impl Controller {
     pub(super) async fn serve_focus_context(
         &self,
@@ -68,15 +86,16 @@ impl Controller {
         window: &WindowMatch,
         control: Option<&ControlQuery>,
         report_mismatch: bool,
+        keyboard_frame_id: Option<&str>,
     ) -> Result<()> {
         let Some((session, mut lease)) = self.observe() else {
             return bridge::write(socket, &unavailable("not_sharing")).await;
         };
-        if lease.session_id != session_id {
+        let mut revision = self.control_revision.subscribe();
+        let observation = self.state.lock().unwrap().observation();
+        if lease.session_id != session_id || observation.generation != lease.generation {
             return bridge::write(socket, &unavailable("session_changed")).await;
         }
-        let mut revision = self.control_revision.subscribe();
-        let generation = lease.generation;
         lease
             .deliver_observation_until(
                 socket,
@@ -84,11 +103,11 @@ impl Controller {
                     Ok(self
                         .focus_context(
                             &session,
-                            session_id,
-                            generation,
+                            &observation,
                             window,
                             control,
                             report_mismatch,
+                            keyboard_frame_id,
                         )
                         .await)
                 },
@@ -103,11 +122,11 @@ impl Controller {
     async fn focus_context(
         &self,
         session: &Session,
-        session_id: &str,
-        generation: u64,
+        observation: &ObservationStamp,
         window: &WindowMatch,
         control: Option<&ControlQuery>,
         report_mismatch: bool,
+        keyboard_frame_id: Option<&str>,
     ) -> CallToolResult {
         if window.validate().is_err() {
             return unavailable("invalid_window_match");
@@ -127,16 +146,12 @@ impl Controller {
         if *self.key_hold_active.borrow() {
             return unavailable("key_hold_active");
         }
-        let input_revision = {
+        {
             let state = self.state.lock().unwrap();
-            if state.generation != generation
-                || state.session_id != session_id
-                || state.local_active
-            {
+            if !observation.is_current(&state) || state.local_active {
                 return unavailable("session_changed");
             }
-            state.input_revision
-        };
+        }
 
         let observed_at = Instant::now();
         let focus = sharing.match_keyboard_focus(window, report_mismatch).await;
@@ -172,18 +187,17 @@ impl Controller {
             (focus, _) => focus,
         };
         let mut state = self.state.lock().unwrap();
-        if state.generation != generation
-            || state.session_id != session_id
-            || state.local_active
-            || state.input_revision != input_revision
-        {
+        if !observation.is_current(&state) || state.local_active {
             return unavailable("session_changed");
         }
         match focus {
-            Ok(KeyboardFocusCheck::Matched(focus)) => CallToolResult::structured(json!({
-                "status":"ok",
-                "keyboard_frame_id":state.remember_keyboard_focus(focus, observed_at, None),
-            })),
+            Ok(KeyboardFocusCheck::Matched(focus)) => {
+                let Some(token) = state.checked_focus_token(focus, observed_at, keyboard_frame_id)
+                else {
+                    return unavailable("stale_focus");
+                };
+                CallToolResult::structured(json!({"status":"ok","keyboard_frame_id":token}))
+            }
             Ok(KeyboardFocusCheck::Miss) => CallToolResult::structured(json!({"status":"miss"})),
             Ok(KeyboardFocusCheck::Mismatch {
                 window_id,
@@ -200,6 +214,32 @@ impl Controller {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn confirming_a_field_requires_current_evidence_and_never_refreshes_it() {
+        let controller = Controller::new();
+        let mut state = controller.state.lock().unwrap();
+        let start = Instant::now();
+        let focus = KeyboardFocus { leaf: 1, managed_window: Some(42) };
+        let window = state.checked_focus_token(focus, start, None).unwrap();
+        assert!(state.checked_focus_token(focus, start, Some(&window)).is_none());
+
+        let field = state.remember_keyboard_focus(focus, start, Some("field".into()));
+        let changed = KeyboardFocus { leaf: 2, ..focus };
+        let now = Instant::now();
+        assert!(state.checked_focus_token(changed, now, Some(&field)).is_none());
+        assert_eq!(
+            state.checked_focus_token(focus, now, Some(&field)).as_deref(),
+            Some(field.as_str())
+        );
+        assert_eq!(state.current_keyboard_observation(&field).unwrap().observed_at, start);
+        state.input_revision += 1;
+        assert!(state.checked_focus_token(focus, now, Some(&field)).is_none());
+
+        let old = now - crate::input::FRAME_AGE - std::time::Duration::from_secs(1);
+        let expired = state.remember_keyboard_focus(focus, old, Some("field".into()));
+        assert!(state.checked_focus_token(focus, now, Some(&expired)).is_none());
+    }
 
     #[test]
     fn workflow_window_match_bounds_and_validates_fields() {

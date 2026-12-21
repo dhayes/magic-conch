@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, hash_map::RandomState},
     hash::BuildHasher,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -15,10 +15,15 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::{Request, focus_context::WindowMatch};
-use crate::{
-    input::{self, Action},
-    observation::{ControlQuery, WindowInspection},
-};
+use crate::{input, observation::ControlQuery};
+
+mod observation;
+mod steps;
+
+use observation::Observation;
+#[cfg(test)]
+use observation::has_usable_controls;
+use steps::{Step, WaitMode};
 
 const MAX_REQUESTS: usize = 1024;
 const MAX_STEPS: usize = 22;
@@ -33,7 +38,8 @@ const REDRAW_DELAY: Duration = Duration::from_millis(180);
 pub(crate) struct Workflow {
     /// Current sharing session or omit to bind to the current grant at the start.
     session_id: Option<String>,
-    /// Short request label. Use a unique key per input sequence. On a lost reply repeat the identical request with this key.
+    /// Unique per input sequence. An identical retry retrieves progress only on this adapter
+    /// connection. After reconnecting, inspect the outcome before deciding on further input.
     request_id: String,
     /// Expected focused window for named clicks and for keyboard steps without a frame or target reference.
     window: Option<WindowMatch>,
@@ -53,444 +59,60 @@ pub(crate) struct Workflow {
     steps: Vec<Step>,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum Observation {
-    /// Current sharing state, desktop inventory and accessible controls in the focused window.
-    Context,
-    /// Accessible controls in the focused window.
-    Window,
-    /// Only verified controls inside the focused app's document, such as a browser page.
-    Document,
-    /// Windows and desktop panel controls.
-    Desktop,
-    /// Look for one exact, case-insensitive message in the focused window's native status bar. Requires observe_query and supports_status_match. Returns no image or input reference.
-    StatusMatch,
-    /// A screenshot for new coordinates, visible text or appearance.
-    Screenshot,
-    /// One screenshot after allowing a short interval for the UI to redraw.
-    DelayedScreenshot,
-    /// Requires observe_query. Returns matching accessible controls and uses a screenshot if none are usable.
-    Actionable,
-}
-
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum WaitMode {
-    Ready,
-    /// Switch to a window already open. Stop early if a different window stays focused.
-    Switch,
-}
-
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum Step {
-    Wait {
-        /// Wait for this window to gain focus and use it as the guard for subsequent steps.
-        window: WindowMatch,
-        /// Also wait for one enabled control with this exact name and optional role in that window. Requires supports_workflow_control_wait.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        control: Option<ControlQuery>,
-        /// Use switch for an already-open window when supports_workflow_switch_wait is true. Omit for launches, navigation or dialogs that are still opening.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        mode: Option<WaitMode>,
-        /// Wait limit in milliseconds. Defaults to 8000, or 900 in switch mode.
-        #[schemars(range(min = 1, max = MAX_WAIT_FOR_MS))]
-        #[serde(skip_serializing_if = "Option::is_none")]
-        timeout_ms: Option<u64>,
-    },
-    Click {
-        /// Existing control or shell reference. Use exactly one selector.
-        target_ref: Option<String>,
-        /// Exact visible label and optional role in the declared window.
-        control: Option<ControlQuery>,
-        /// Known control that should gain focus in the same window.
-        expected_focus_ref: Option<String>,
-        /// A known control that should become visible in the same window.
-        expected_result: Option<crate::verification::click::ExpectedResult>,
-    },
-    Check {
-        /// Reference to the exact checkbox.
-        target_ref: String,
-        checked: bool,
-    },
-    Type {
-        /// The exact editable field, currently focused. Without this, supply a frame or declare the window.
-        target_ref: Option<String>,
-        frame_id: Option<String>,
-        text: String,
-        expected_focus_ref: Option<String>,
-    },
-    Key {
-        key: crate::keyboard_input::NamedKey,
-        frame_id: Option<String>,
-        expected_focus_ref: Option<String>,
-    },
-    Shortcut {
-        key: String,
-        #[schemars(length(min = 1, max = 4))]
-        modifiers: Vec<input::Modifier>,
-        frame_id: Option<String>,
-        expected_focus_ref: Option<String>,
-    },
-    ClickAt {
-        /// Previously viewed screenshot. Coordinates cannot refer to an image requested by this sequence.
-        frame_id: String,
-        x: u32,
-        y: u32,
-        /// Set true for the native context-menu button. Defaults to ordinary left-click.
-        right_button: Option<bool>,
-    },
-    Drag {
-        /// Previously viewed screenshot used to identify both endpoints.
-        frame_id: String,
-        start: input::DragPoint,
-        end: input::DragPoint,
-    },
-}
-
-impl Step {
-    fn name(&self) -> &'static str {
-        match self {
-            Self::Wait { .. } => "wait",
-            Self::Click { .. } => "click",
-            Self::Check { .. } => "check",
-            Self::Type { .. } => "type",
-            Self::Key { .. } => "key",
-            Self::Shortcut { .. } => "shortcut",
-            Self::ClickAt { .. } => "click_at",
-            Self::Drag { .. } => "drag",
-        }
-    }
-
-    fn needs_window(&self) -> bool {
-        matches!(
-            self,
-            Self::Click {
-                control: Some(_),
-                ..
-            } | Self::Type {
-                frame_id: None,
-                target_ref: None,
-                ..
-            } | Self::Key { frame_id: None, .. }
-                | Self::Shortcut { frame_id: None, .. }
-        )
-    }
-
-    fn can_use_previous_focus(&self) -> bool {
-        self.needs_window() && !matches!(self, Self::Click { .. })
-    }
-
-    fn requests_focus_evidence(&self) -> bool {
-        match self {
-            Self::Click {
-                expected_focus_ref, ..
-            }
-            | Self::Type {
-                expected_focus_ref, ..
-            }
-            | Self::Key {
-                expected_focus_ref, ..
-            }
-            | Self::Shortcut {
-                expected_focus_ref, ..
-            } => expected_focus_ref.is_some(),
-            _ => false,
-        }
-    }
-
-    fn action(self, session_id: String, evidence: Option<String>) -> Action {
-        match self {
-            Self::Wait { .. } => unreachable!("wait steps do not dispatch input"),
-            Self::Click {
-                target_ref,
-                control,
-                expected_focus_ref,
-                expected_result,
-            } => Action::ClickAccessible(input::AccessibleClick {
-                session_id,
-                control,
-                target_ref,
-                _image_result: (),
-                expected_result,
-                expected_focus_ref,
-                window_frame_id: evidence,
-                transition: None,
-            }),
-            Self::Check {
-                target_ref,
-                checked,
-            } => Action::ClickAccessible(input::AccessibleClick {
-                session_id,
-                control: None,
-                target_ref: Some(target_ref),
-                _image_result: (),
-                expected_result: None,
-                expected_focus_ref: None,
-                window_frame_id: None,
-                transition: Some(input::CheckboxTransition {
-                    from: input::CheckboxState { checked: !checked },
-                    to: input::CheckboxState { checked },
-                }),
-            }),
-            Self::Type {
-                target_ref,
-                frame_id,
-                text,
-                expected_focus_ref,
-            } => Action::TypeText(input::Text {
-                session_id,
-                frame_id: frame_id.or(evidence),
-                target_ref,
-                text,
-                expected_focus_ref,
-                idempotency_key: None,
-            }),
-            Self::Key {
-                key,
-                frame_id,
-                expected_focus_ref,
-            } => Action::PressKey(input::Key {
-                session_id,
-                frame_id: frame_id.or(evidence),
-                key,
-                expected_focus_ref,
-                idempotency_key: None,
-            }),
-            Self::Shortcut {
-                key,
-                modifiers,
-                frame_id,
-                expected_focus_ref,
-            } => Action::PressShortcut(input::Shortcut {
-                session_id,
-                frame_id: frame_id.or(evidence),
-                key,
-                modifiers,
-                expected_focus_ref,
-                idempotency_key: None,
-            }),
-            Self::ClickAt {
-                frame_id,
-                x,
-                y,
-                right_button,
-            } => {
-                let point = input::Point {
-                    session_id,
-                    frame_id,
-                    x,
-                    y,
-                    verification_region: None,
-                };
-                if right_button == Some(true) {
-                    Action::RightClick(point)
-                } else {
-                    Action::MoveAndClick(point)
-                }
-            }
-            Self::Drag {
-                frame_id,
-                start,
-                end,
-            } => Action::Drag(input::Drag {
-                session_id,
-                frame_id,
-                start,
-                end,
-            }),
-        }
-    }
-}
-
-impl Workflow {
-    fn validate(&self) -> Result<(), String> {
-        if self.steps.len() > MAX_STEPS || self.steps.is_empty() && self.observe.is_none() {
-            return Err(format!(
-                "Supply up to {MAX_STEPS} steps or request an observation."
-            ));
-        }
-        if !(1..=64).contains(&self.request_id.len())
-            || !self.request_id.bytes().all(|byte| byte.is_ascii_graphic())
-        {
-            return Err("Use a request_id of 1 to 64 printable characters without spaces.".into());
-        }
-        if self
-            .session_id
-            .as_ref()
-            .is_some_and(|session| !input::valid_reference(session))
-        {
-            return Err("Use the session ID returned by the desktop tools.".into());
-        }
-        if let Some(ms) = self.wait_for_timeout_ms {
-            if self.wait_for.is_none() {
-                return Err("Supply wait_for when setting wait_for_timeout_ms.".into());
-            }
-            if !(1..=MAX_WAIT_FOR_MS).contains(&ms) {
-                return Err(format!(
-                    "wait_for_timeout_ms must be between 1 and {MAX_WAIT_FOR_MS}."
-                ));
-            }
-        }
-        for selector in [&self.window, &self.wait_for].into_iter().flatten() {
-            selector.validate()?;
-        }
-        if matches!(
-            self.observe,
-            Some(Observation::Actionable | Observation::StatusMatch)
-        ) && self.observe_query.is_none()
-        {
-            return Err(
-                "Supply observe_query for an actionable or status_match observation.".into(),
-            );
-        }
-        if self.observe_query.is_some() {
-            if !matches!(
-                self.observe,
-                Some(
-                    Observation::Window
-                        | Observation::Document
-                        | Observation::Context
-                        | Observation::Actionable
-                        | Observation::StatusMatch
-                )
-            ) {
-                return Err(
-                    "observe_query requires a window, document, context, actionable or status_match observation."
-                        .into(),
-                );
-            }
-            WindowInspection {
-                session_id: None,
-                query: self.observe_query.clone(),
-                within_ref: None,
-                match_status: matches!(self.observe, Some(Observation::StatusMatch)),
-                document_only: matches!(self.observe, Some(Observation::Document)),
-            }
-            .validate()?;
-        }
-        let mut previous_requests_focus = false;
-        let mut has_window = self.window.is_some();
-        for step in &self.steps {
-            if step.needs_window()
-                && !has_window
-                && !(previous_requests_focus && step.can_use_previous_focus())
-            {
-                return Err("Declare the intended window for named clicks. Keyboard steps need current evidence, a declared window, or verified focus from the previous step.".into());
-            }
-            previous_requests_focus = step.requests_focus_evidence();
-            match step {
-                Step::Wait {
-                    window,
-                    control,
-                    timeout_ms,
-                    ..
-                } => {
-                    window.validate()?;
-                    if let Some(control) = control {
-                        control.validate()?;
-                    }
-                    if timeout_ms.is_some_and(|ms| !(1..=MAX_WAIT_FOR_MS).contains(&ms)) {
-                        return Err(format!(
-                            "A wait step's timeout_ms must be between 1 and {MAX_WAIT_FOR_MS}."
-                        ));
-                    }
-                    has_window = true;
-                }
-                Step::Click {
-                    target_ref,
-                    control,
-                    expected_focus_ref,
-                    expected_result,
-                } => {
-                    match (target_ref, control) {
-                        (Some(token), None) if input::valid_reference(token) => (),
-                        (None, Some(query)) => query.validate()?,
-                        _ => {
-                            return Err(
-                                "Click needs one exact control or a valid target_ref.".into()
-                            );
-                        }
-                    }
-                    validate_ref(expected_focus_ref.as_deref())?;
-                    if let Some(expected) = expected_result {
-                        if expected_focus_ref.is_some() {
-                            return Err("Choose one expected click result.".into());
-                        }
-                        expected.validate()?;
-                    }
-                }
-                Step::Check { target_ref, .. } => validate_ref(Some(target_ref))?,
-                Step::Type {
-                    target_ref,
-                    frame_id,
-                    text,
-                    expected_focus_ref,
-                } => {
-                    if target_ref.is_some() && frame_id.is_some() {
-                        return Err("Type accepts a target_ref or a frame_id.".into());
-                    }
-                    crate::keyboard_input::validate_text(text)?;
-                    validate_ref(target_ref.as_deref())?;
-                    validate_ref(expected_focus_ref.as_deref())?;
-                }
-                Step::Key {
-                    expected_focus_ref, ..
-                }
-                | Step::Shortcut {
-                    expected_focus_ref, ..
-                } => {
-                    validate_ref(expected_focus_ref.as_deref())?;
-                    if let Step::Shortcut { key, modifiers, .. } = step {
-                        input::Shortcut {
-                            key: key.clone(),
-                            modifiers: modifiers.clone(),
-                            session_id: String::new(),
-                            frame_id: None,
-                            idempotency_key: None,
-                            expected_focus_ref: None,
-                        }
-                        .chord()
-                        .map_err(|error| error.to_string())?;
-                    }
-                }
-                Step::ClickAt { frame_id, .. } | Step::Drag { frame_id, .. } => {
-                    if !input::valid_reference(frame_id) {
-                        return Err("Use the exact frame_id of the screenshot you viewed.".into());
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-fn validate_ref(reference: Option<&str>) -> Result<(), &'static str> {
-    if reference.is_some_and(|reference| !input::valid_reference(reference)) {
-        return Err("Use a current accessibility reference from the shared desktop.");
-    }
-    Ok(())
-}
-
 #[derive(Default)]
 pub(crate) struct WorkflowClient {
     active: tokio::sync::Mutex<()>,
-    history: Mutex<History>,
-}
-
-#[derive(Default)]
-struct History {
     hash: RandomState,
-    entries: HashMap<String, Entry>,
+    history: Mutex<HashMap<String, Arc<Entry>>>,
 }
 
+// The runner appends directly to a replay-safe receipt. Reads can snapshot
+// progress even during dispatch. Neither lock is held across an await.
 struct Entry {
     fingerprint: u64,
-    outcome: Value,
+    outcome: Mutex<Value>,
 }
 
 impl Entry {
+    fn append(&self, index: usize, op: &str, fields: &Value, started: Instant) {
+        let mut step = json!({"index":index,"op":op,"elapsed_ms":started.elapsed().as_millis()});
+        for field in [
+            "status",
+            "reason",
+            "message",
+            "reason_code",
+            "observed_app",
+            "next_action",
+            "input_dispatch",
+            "pointer_motion",
+            "key_events_confirmed",
+            "input_event_outcome_unknown",
+            "drag_motion",
+            "drag_release",
+            "drag_end_verified",
+            "observe_before_retry",
+            "checked",
+        ] {
+            if let Some(value) = fields.get(field) {
+                step[field] = value.clone();
+            }
+        }
+        if fields.get("recovery_frame").is_some() {
+            // The panel message refers to an ephemeral image. Replayed
+            // receipts only describe the outcome, regardless of its wording.
+            step["message"] = json!("The pointer target changed before activation.");
+        }
+        if let Some(status) = fields["verification"].get("status") {
+            step["verification_status"] = status.clone();
+        }
+        let mut receipt = self.outcome.lock().unwrap();
+        receipt.as_object_mut().unwrap().remove("pending_step");
+        receipt["steps"]
+            .as_array_mut()
+            .expect("receipt steps")
+            .push(step);
+    }
+
     fn replay(&self, fingerprint: u64) -> CallToolResult {
         if self.fingerprint != fingerprint {
             return unsupported(
@@ -498,7 +120,7 @@ impl Entry {
                 "This request_id belongs to a different sequence.",
             );
         }
-        let mut saved = self.outcome.clone();
+        let mut saved = self.outcome.lock().unwrap().clone();
         saved["replayed"] = json!(true);
         saved["next_action"] =
             json!("Use the recorded step outcomes and get current evidence before further input.");
@@ -515,18 +137,29 @@ impl WorkflowClient {
         if let Err(reason) = workflow.validate() {
             return unsupported("invalid_request", &reason);
         }
-        let key = (!workflow.steps.is_empty()).then_some(workflow.request_id.as_str());
-        let fingerprint = {
-            let history = self.history.lock().unwrap();
-            let fingerprint = history
+        // Take the writer slot before checking history. A concurrent replay
+        // may still read the current receipt, but cannot reserve another run.
+        let active = self.active.try_lock();
+        let input = !workflow.steps.is_empty();
+        let fingerprint = if input {
+            let fingerprint = self
                 .hash
                 .hash_one(serde_json::to_vec(&workflow).expect("serializable workflow"));
-            if let Some(entry) = key.and_then(|key| history.entries.get(key)) {
+            let history = self.history.lock().unwrap();
+            if let Some(entry) = history.get(&workflow.request_id) {
                 return entry.replay(fingerprint);
             }
+            if history.len() >= MAX_REQUESTS {
+                return unsupported(
+                    "unavailable",
+                    "The sequence history on this connection is full.",
+                );
+            }
             fingerprint
+        } else {
+            0
         };
-        let Ok(_active) = self.active.try_lock() else {
+        let Ok(_active) = active else {
             return unsupported("busy", "Another sequence is running on this connection.");
         };
         let status = tokio::select! {
@@ -543,7 +176,7 @@ impl WorkflowClient {
         else {
             return unsupported("unavailable", "Start sharing in the panel.");
         };
-        if key.is_some()
+        if input
             && let Some(rejection) = input_status_rejection(&status)
         {
             return rejection;
@@ -553,7 +186,7 @@ impl WorkflowClient {
             .as_deref()
             .is_some_and(|expected| expected != session_id)
         {
-            return if key.is_some() {
+            return if input {
                 input_rejection(
                     "session_changed",
                     "The sequence belongs to a different sharing session.",
@@ -563,70 +196,34 @@ impl WorkflowClient {
                 unsupported("session_changed", "Check the current sharing session.")
             };
         }
-        if matches!(workflow.observe, Some(Observation::StatusMatch))
-            && status["supports_status_match"] != true
-        {
+        if let Some(reason) = workflow.unsupported_requirement(&status) {
             return input_rejection(
                 "unsupported",
-                "This panel does not support native status matching.",
-                "Use a supported observation or omit observe before sending the steps.",
+                reason,
+                "Check desktop_status for supported operations before sending input.",
             );
         }
-        if status["supports_workflow_control_wait"] != true
-            && workflow.steps.iter().any(|step| {
-                matches!(
-                    step,
-                    Step::Wait {
-                        control: Some(_),
-                        ..
-                    }
-                )
-            })
-        {
-            return input_rejection(
-                "unsupported",
-                "This panel does not support waiting for a named control.",
-                "Wait for the window and observe its controls before sending later steps.",
-            );
+        let entry = Arc::new(Entry {
+            fingerprint,
+            outcome: Mutex::new(json!({"status":"in_progress","session_id":session_id,"steps":[]})),
+        });
+        if input {
+            self.history
+                .lock()
+                .unwrap()
+                .insert(workflow.request_id.clone(), entry.clone());
         }
-        if status["supports_workflow_switch_wait"] != true
-            && workflow.steps.iter().any(|step| {
-                matches!(
-                    step,
-                    Step::Wait {
-                        mode: Some(WaitMode::Switch),
-                        ..
-                    }
-                )
-            })
-        {
-            return input_rejection(
-                "unsupported",
-                "This panel does not support fast window switches.",
-                "Omit the wait mode or update the panel before sending the steps.",
-            );
-        }
-        let key = key.map(str::to_owned);
-        let mut receipt = json!({"status":"in_progress","session_id":session_id,"steps":[]});
-        if let Some(key) = &key {
-            let mut history = self.history.lock().unwrap();
-            if let Some(entry) = history.entries.get(key) {
-                return entry.replay(fingerprint);
-            }
-            if history.entries.len() >= MAX_REQUESTS {
-                return unsupported(
-                    "unavailable",
-                    "The sequence history on this connection is full.",
-                );
-            }
-            history.entries.insert(
-                key.clone(),
-                Entry {
-                    fingerprint,
-                    outcome: receipt.clone(),
-                },
-            );
-        }
+        entry.run(workflow, session_id, &cancel).await
+    }
+}
+
+impl Entry {
+    async fn run(
+        &self,
+        workflow: Workflow,
+        session_id: &str,
+        cancel: &CancellationToken,
+    ) -> CallToolResult {
         let Workflow {
             mut window,
             wait_for,
@@ -639,9 +236,13 @@ impl WorkflowClient {
         let mut stopped = false;
         let mut control_interruption = None;
         let mut recovery = None;
-        let mut previous_focus: Option<String> = None;
+        let mut previous_focus = None;
+        let mut previous_requested_focus = false;
         for (index, step) in steps.into_iter().enumerate() {
             let started = Instant::now();
+            let guard = step.guard(previous_requested_focus);
+            let expected_focus = step.expected_focus().map(str::to_owned);
+            previous_requested_focus = expected_focus.is_some();
             if let Step::Wait {
                 window: next,
                 control,
@@ -650,11 +251,7 @@ impl WorkflowClient {
             } = step
             {
                 let switch = mode == Some(WaitMode::Switch);
-                let default = if switch {
-                    SWITCH_WAIT_LIMIT
-                } else {
-                    WAIT_LIMIT
-                };
+                let default = if switch { SWITCH_WAIT_LIMIT } else { WAIT_LIMIT };
                 let timeout = timeout_ms.map_or(default, Duration::from_millis);
                 let ready = wait_for_window(
                     session_id,
@@ -662,11 +259,10 @@ impl WorkflowClient {
                     control.as_ref(),
                     timeout,
                     switch,
-                    &cancel,
+                    cancel,
                 )
                 .await;
-                append(&mut receipt, index, "wait", &ready, started);
-                self.record(key.as_deref(), &receipt);
+                self.append(index, "wait", &ready, started);
                 if ready["status"] != "ok" {
                     stopped = true;
                     break;
@@ -675,47 +271,26 @@ impl WorkflowClient {
                 previous_focus = focus_token(&ready);
                 continue;
             }
-            let previous = previous_focus
-                .take()
-                .filter(|_| window.is_none() && step.can_use_previous_focus());
-            let evidence = if previous.is_some() {
-                previous
-            } else if let Some(window) = window.as_ref().filter(|_| step.needs_window()) {
-                let current = focus_context(session_id, window, None, false, &cancel).await;
-                let Some(frame) = current["keyboard_frame_id"]
-                    .as_str()
-                    .filter(|_| current["status"] == "ok")
-                else {
-                    append(&mut receipt, index, step.name(), &current, started);
+            let evidence = match guard
+                .resolve(session_id, window.as_ref(), previous_focus.take(), cancel)
+                .await
+            {
+                Ok(evidence) => evidence,
+                Err(failure) => {
+                    self.append(index, step.name(), &failure, started);
                     stopped = true;
                     break;
-                };
-                Some(frame.to_owned())
-            } else if step.needs_window() {
-                append(
-                    &mut receipt,
-                    index,
-                    step.name(),
-                    &json!({
-                        "status":"miss","reason":"The preceding step supplied no verified keyboard focus."
-                    }),
-                    started,
-                );
-                stopped = true;
-                break;
-            } else {
-                None
+                }
             };
             let name = step.name();
             // The request may be dropped after panel dispatch and before the reply.
-            receipt["pending_step"] = json!(index);
-            self.record(key.as_deref(), &receipt);
+            self.outcome.lock().unwrap()["pending_step"] = json!(index);
             let result = super::call_input(
                 step.action(session_id.to_owned(), evidence),
                 cancel.cancelled(),
             )
             .await;
-            let fields = result
+            let mut fields = result
                 .structured_content
                 .unwrap_or_else(|| json!({"status":"outcome_unknown","observe_before_retry":true}));
             control_interruption = match fields["control_state"].as_str() {
@@ -733,9 +308,16 @@ impl WorkflowClient {
                     .to_owned()
             });
             previous_focus = focus_token(&fields);
-            append(&mut receipt, index, name, &fields, started);
-            receipt.as_object_mut().unwrap().remove("pending_step");
-            self.record(key.as_deref(), &receipt);
+            if let Some(target) = expected_focus
+                && fields["status"] == "sent"
+                && fields["observe_before_retry"] != true
+                && (fields["verification"]["status"] != "verified"
+                    || fields["focused_ref"] != target.as_str())
+            {
+                fields["observe_before_retry"] = json!(true);
+                fields["reason_code"] = json!("unconfirmed_focus");
+            }
+            self.append(index, name, &fields, started);
             if control_interruption.is_some()
                 || !matches!(
                     fields["status"].as_str(),
@@ -755,32 +337,30 @@ impl WorkflowClient {
         if !stopped && let Some(window) = wait_for {
             let timeout = wait_for_timeout_ms.map_or(WAIT_LIMIT, Duration::from_millis);
             let started = Instant::now();
-            let pending = wait_for_window(session_id, &window, None, timeout, false, &cancel).await;
+            let mut pending = wait_for_window(session_id, &window, None, timeout, false, cancel).await;
             if pending["status"] == "ok" {
                 previous_focus = focus_token(&pending);
-                receipt["wait_for"] = json!({"status":"ok"});
+                pending = json!({"status":"ok"});
             } else {
-                receipt["wait_for"] = pending;
                 stopped = true;
             }
-            receipt["wait_for"]["elapsed_ms"] = json!(started.elapsed().as_millis());
+            pending["elapsed_ms"] = json!(started.elapsed().as_millis());
+            self.outcome.lock().unwrap()["wait_for"] = pending;
         }
-        if cancel.is_cancelled() {
-            stopped = true;
-        }
-        receipt["status"] = json!(if stopped { "stopped" } else { "done" });
-        if stopped {
-            receipt["next_action"] = if let Some(action) = &control_interruption {
-                json!(format!(
-                    "{action} Use a new request_id for the remaining intended actions."
-                ))
-            } else {
-                json!(
-                    "Read the step receipts and follow the failed step’s next_action when present. For a definite miss, refresh the evidence for that target. If input may have reached the app, check the effect first. Use a new request_id only for the remaining intended actions."
-                )
-            };
-        }
-        self.record(key.as_deref(), &receipt);
+        stopped |= cancel.is_cancelled();
+        let mut receipt = {
+            let mut saved = self.outcome.lock().unwrap();
+            saved["status"] = json!(if stopped { "stopped" } else { "done" });
+            if stopped {
+                let advice = control_interruption.as_deref().unwrap_or(
+                    "Check the step receipts and confirm any uncertain effect before continuing.",
+                );
+                saved["next_action"] = json!(format!(
+                    "{advice} Use a new request_id only for remaining actions."
+                ));
+            }
+            saved.clone()
+        };
         // Only a fresh reply can carry a one-use focus token. Any trailing
         // observation may replace it, and replay must only report outcomes.
         if !stopped
@@ -804,21 +384,13 @@ impl WorkflowClient {
             observe.filter(|_| control_interruption.is_none() && !cancel.is_cancelled())
         {
             let started = Instant::now();
-            let result = observe_at_end(session_id, view, observe_query, &cancel).await;
+            let (data, images) = view.read(session_id, observe_query, cancel).await;
             receipt["observation_elapsed_ms"] = json!(started.elapsed().as_millis());
-            result
+            (Some(data), images)
         } else {
             (None, Vec::new())
         };
         response(receipt, observation, images)
-    }
-
-    fn record(&self, key: Option<&str>, receipt: &Value) {
-        if let Some(key) = key
-            && let Some(entry) = self.history.lock().unwrap().entries.get_mut(key)
-        {
-            entry.outcome = receipt.clone();
-        }
     }
 }
 
@@ -910,46 +482,6 @@ fn stopped_pointer_frame(
     Some((frame.clone(), image))
 }
 
-fn append(receipt: &mut Value, index: usize, op: &str, fields: &Value, started: Instant) {
-    let mut step = json!({"index":index,"op":op,"elapsed_ms":started.elapsed().as_millis()});
-    for field in [
-        "status",
-        "reason",
-        "message",
-        "reason_code",
-        "observed_app",
-        "next_action",
-        "input_dispatch",
-        "pointer_motion",
-        "key_events_confirmed",
-        "input_event_outcome_unknown",
-        "drag_motion",
-        "drag_release",
-        "drag_end_verified",
-        "observe_before_retry",
-        "checked",
-    ] {
-        if let Some(value) = fields.get(field) {
-            step[field] = value.clone();
-        }
-    }
-    if fields.get("recovery_frame").is_some()
-        && let Some(message) = step["message"].as_str().and_then(|message| {
-            message.strip_suffix(" Inspect the returned image and choose the intended target again before sending input.")
-        })
-    {
-        // Keep the panel's failure detail in history; the image itself is never replayed.
-        step["message"] = json!(message);
-    }
-    if let Some(status) = fields["verification"].get("status") {
-        step["verification_status"] = status.clone();
-    }
-    receipt["steps"]
-        .as_array_mut()
-        .expect("receipt steps")
-        .push(step);
-}
-
 fn unsupported(status: &str, reason: &str) -> CallToolResult {
     let mut fields = json!({"status":status,"reason":reason,"steps":[]});
     if status == "invalid_request" {
@@ -967,6 +499,7 @@ fn response(
     images: Vec<ContentBlock>,
 ) -> CallToolResult {
     if let Some(observation) = observation {
+        receipt["observation_status"] = json!(observation::status(&observation));
         receipt["observation"] = observation;
     }
     let mut result = if receipt["status"] == "done" {
@@ -983,12 +516,19 @@ async fn focus_context(
     window: &WindowMatch,
     control: Option<&ControlQuery>,
     report_mismatch: bool,
+    keyboard_frame_id: Option<&str>,
     cancel: &CancellationToken,
 ) -> Value {
     tokio::select! {
         biased;
         _ = cancel.cancelled() => json!({"status":"cancelled","reason":"Sequence cancelled."}),
-        result = super::call(Request::FocusContext { session_id:session_id.to_owned(), window:window.clone(), control:control.cloned(), report_mismatch:report_mismatch.then_some(true) }) =>
+        result = super::call(Request::FocusContext {
+            session_id: session_id.to_owned(),
+            window: window.clone(),
+            control: control.cloned(),
+            report_mismatch: report_mismatch.then_some(true),
+            keyboard_frame_id: keyboard_frame_id.map(str::to_owned),
+        }) =>
             result.ok().and_then(|result| result.structured_content)
                   .unwrap_or_else(|| json!({"status":"unavailable","reason":"Could not check the focused window."})),
     }
@@ -1003,7 +543,7 @@ async fn wait_for_window(
     cancel: &CancellationToken,
 ) -> Value {
     let mut result = poll_for_window(timeout, switch, cancel, || {
-        focus_context(session_id, window, control, switch, cancel)
+        focus_context(session_id, window, control, switch, None, cancel)
     })
     .await;
     if control.is_some() && result["status"] == "timed_out" {
@@ -1046,147 +586,6 @@ async fn poll_for_window<F: Future<Output = Value>>(
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }) => result.unwrap_or_else(|_| json!({"status":"timed_out","reason":"The expected window did not gain verified focus. Check what opened before repeating input."})),
-    }
-}
-
-async fn observe_at_end(
-    session_id: &str,
-    view: Observation,
-    query: Option<String>,
-    cancel: &CancellationToken,
-) -> (Option<Value>, Vec<ContentBlock>) {
-    async fn read(request: Request, cancel: &CancellationToken) -> Option<CallToolResult> {
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => None,
-            result = super::call(request) => result.ok(),
-        }
-    }
-    let mut data = json!({});
-    if matches!(view, Observation::Desktop | Observation::Context) {
-        data["desktop"] = read(
-            Request::InspectDesktop {
-                session_id: session_id.to_owned(),
-            },
-            cancel,
-        )
-        .await
-        .and_then(|result| result.structured_content)
-        .unwrap_or_else(|| json!({"status":"unavailable"}));
-    }
-    if matches!(
-        view,
-        Observation::Window
-            | Observation::Document
-            | Observation::Context
-            | Observation::Actionable
-            | Observation::StatusMatch
-    ) {
-        data["window"] = read(
-            Request::InspectWindow {
-                session_id: session_id.to_owned(),
-                request: WindowInspection {
-                    session_id: None,
-                    query,
-                    within_ref: None,
-                    match_status: matches!(view, Observation::StatusMatch),
-                    document_only: matches!(view, Observation::Document),
-                },
-                exact: None,
-            },
-            cancel,
-        )
-        .await
-        .and_then(|result| result.structured_content)
-        .unwrap_or_else(|| json!({"status":"unavailable"}));
-    }
-    if matches!(view, Observation::StatusMatch) {
-        let window = &mut data["window"];
-        let success = window["status"] == "ok";
-        if (success || window.get("session_id").is_some()) && window["session_id"] != session_id {
-            *window = json!({"status":"session_changed"});
-        } else if success && !window["status_matches"].is_array() {
-            *window = json!({"status":"unavailable", "reason":"The panel did not return a status match result."});
-        }
-        return (Some(data), Vec::new());
-    }
-    if matches!(view, Observation::Context) {
-        let status = read(Request::Status, cancel)
-            .await
-            .and_then(|result| result.structured_content);
-        let Some(status) = status.filter(|status| status["session_id"] == session_id) else {
-            return (Some(json!({"status":"session_changed"})), Vec::new());
-        };
-        data["sharing"] = json!({
-            "status":status["status"],
-            "control_state":status["control_state"],
-            "control_enabled":status["control_enabled"],
-            "supports_workflow_v1":status["supports_workflow_v1"],
-            "supports_workflow_control_wait":status["supports_workflow_control_wait"] == true,
-            "supports_workflow_switch_wait":status["supports_workflow_switch_wait"] == true,
-            "supports_window_inspection":status["supports_window_inspection"],
-            "supports_document_inspection":status["supports_document_inspection"],
-            "supports_status_match":status["supports_status_match"],
-            "supports_reference_click":status["supports_reference_click"],
-            "supports_targeted_typing":status["supports_targeted_typing"],
-        });
-        data["next_action"] = json!(context_guidance(&data["window"]));
-    }
-    let mut images = Vec::new();
-    let actionable_fallback =
-        matches!(view, Observation::Actionable) && !has_usable_controls(&data["window"]);
-    if matches!(
-        view,
-        Observation::Screenshot | Observation::DelayedScreenshot
-    ) || actionable_fallback
-    {
-        if matches!(view, Observation::DelayedScreenshot) {
-            tokio::select! {
-                biased;
-                _ = cancel.cancelled() => return (None, Vec::new()),
-                _ = tokio::time::sleep(REDRAW_DELAY) => (),
-            }
-        }
-        let result = read(Request::Screenshot, cancel).await;
-        data["screenshot"] = json!({"status":"unavailable"});
-        if let Some(result) = result.filter(|result| result.is_error != Some(true)) {
-            let metadata: Option<Value> = result
-                .content
-                .iter()
-                .find_map(|block| serde_json::from_str(&block.as_text()?.text).ok());
-            if let Some(metadata) = metadata.filter(|fields| fields["session_id"] == session_id) {
-                data["screenshot"] = metadata;
-                if actionable_fallback {
-                    data["next_action"] = json!(super::FALLBACK_GUIDANCE);
-                }
-                images.extend(
-                    result
-                        .content
-                        .into_iter()
-                        .filter(|block| block.as_image().is_some()),
-                );
-            }
-        }
-    }
-    (Some(data), images)
-}
-
-fn has_usable_controls(window: &Value) -> bool {
-    window["status"] == "ok"
-        && window["nodes"].as_array().is_some_and(|nodes| {
-            nodes
-                .iter()
-                .any(|node| node["ref"].is_string() && node["enabled"] == true)
-        })
-}
-
-fn context_guidance(window: &Value) -> &'static str {
-    if has_usable_controls(window) {
-        "Use these controls for this app and the desktop entries for switching windows. Batch known actions up to the next unresolved target or outcome. Put a wait step before actions in a known next window."
-    } else if window["status"] == "ok" && window["coverage"] == "partial" {
-        "Use desktop entries to switch apps. If you know the label or role of a missing app control, narrow the inspection. Use pixels when they can resolve the missing target."
-    } else {
-        "Use the desktop inventory for windows and panel items. For a target inside the focused app without accessible evidence, use pixels if they can resolve it. Inspect again when focus or provider readiness changes."
     }
 }
 

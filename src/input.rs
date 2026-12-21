@@ -496,7 +496,7 @@ impl Action {
     }
 
     pub(crate) fn plan(
-        self,
+        &self,
         frame: Option<&FrameTarget>,
         input_pace: InputPace,
         rng: &mut TimingRng,
@@ -519,9 +519,9 @@ impl Action {
             | Self::ClickVerified(VerifiedClick { point, .. })
             | Self::MoveAndClick(point)
             | Self::MoveAndClickVerified(VerifiedClick { point, .. }) => {
-                click(&point, PointerButton::Left)?
+                click(point, PointerButton::Left)?
             }
-            Self::RightClick(point) => click(&point, PointerButton::Right)?,
+            Self::RightClick(point) => click(point, PointerButton::Right)?,
             Self::Drag(drag) => {
                 let frame = frame.context("Request a screenshot before dragging")?;
                 let start = frame.point(&drag.frame_id, drag.start.x, drag.start.y)?;
