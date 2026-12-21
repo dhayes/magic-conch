@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use super::*;
 use crate::x11::Sharing;
@@ -68,6 +68,7 @@ pub(in crate::desktop) struct Inspection {
 pub(in crate::desktop) struct InspectedNode {
     pub(in crate::desktop) identity: ElementRef,
     pub(in crate::desktop) parent: Option<usize>,
+    pub(in crate::desktop) editable: bool,
     pub(in crate::desktop) fields: Json,
     pub(in crate::desktop) bounds: Region,
 }
@@ -223,10 +224,6 @@ fn fields(role: u32, kind: &str, name: &str, state: StateSet) -> Json {
     result
 }
 
-fn private_branch(role: u32, states: StateSet) -> bool {
-    role == PASSWORD_TEXT || is_window(role) || !states.is_showing()
-}
-
 impl Window {
     // GTK exposes both its native Save As dialog and the embedded file picker
     // with the file-chooser role. Window-layer choosers remain boundaries.
@@ -271,7 +268,7 @@ impl Window {
         for (index, ancestor) in reference.ancestors.iter().enumerate() {
             self.check_parent(&ancestor.path, parent).await?;
             let (role, state) = self.tree.role_and_state(ancestor.path.as_str()).await?;
-            if private_branch(role, state) {
+            if !searchable_branch(role, state) {
                 let embedded = self
                     .embedded_file_chooser(
                         &ancestor.path,
@@ -303,7 +300,7 @@ impl Window {
         self.check_parent(&reference.node, parent).await?;
         let (role, state) = self.tree.role_and_state(reference.node.as_str()).await?;
         if role != reference.role
-            || private_branch(role, state)
+            || !searchable_branch(role, state)
             || role == TABLE_CELL && !native_tree_cell(&reference.ancestors)
         {
             return Err(STALE_REF);
@@ -408,6 +405,67 @@ struct Pending {
     parent: Option<usize>,
 }
 
+// Divide each branch's share of the scan among its children. The cost
+// represents the inverse share, so unary wrappers are free and a wide
+// subtree cannot outrank a narrow sibling simply by filling the queue.
+// Use the same cost when fitting verified controls into the reply.
+struct Frontier {
+    nodes: BTreeMap<(u64, usize), Pending>,
+    sequence: usize,
+    routes: HashSet<OwnedObjectPath>,
+    limit: usize,
+}
+
+impl Frontier {
+    fn new(limit: usize, routes: HashSet<OwnedObjectPath>) -> Self {
+        Self {
+            nodes: BTreeMap::new(),
+            sequence: 0,
+            routes,
+            limit,
+        }
+    }
+
+    // Preserve provider order on ties. A late narrow branch can displace
+    // queued work from a wider one. Either kind of omission is partial.
+    fn enqueue(
+        &mut self,
+        cost: u64,
+        children: Vec<OwnedObjectPath>,
+        ancestors: &[Ancestor],
+        parent: Option<usize>,
+    ) -> bool {
+        if ancestors.len() >= MAX_DEPTH {
+            return children.is_empty();
+        }
+        let complete = self.nodes.len() + children.len() <= self.limit;
+        let cost = cost.saturating_mul(children.len() as u64);
+        for path in children {
+            let cost = if self.routes.contains(&path) { 1 } else { cost };
+            if self.nodes.len() == self.limit
+                && let Some(last) = self.nodes.last_entry()
+            {
+                if last.key().0 <= cost {
+                    continue;
+                }
+                last.remove();
+            }
+            let node = Pending {
+                path,
+                ancestors: ancestors.to_vec(),
+                parent,
+            };
+            self.nodes.insert((cost, self.sequence), node);
+            self.sequence += 1;
+        }
+        complete
+    }
+
+    fn pop(&mut self) -> Option<(u64, Pending)> {
+        self.nodes.pop_first().map(|((cost, _), node)| (cost, node))
+    }
+}
+
 struct StatusWitness {
     path: OwnedObjectPath,
     ancestors: Vec<Ancestor>,
@@ -429,7 +487,7 @@ const STATIC_TEXT: u32 = 116;
 const LANDMARK: u32 = 110;
 
 fn status_branch(role: u32, states: StateSet) -> bool {
-    !private_branch(role, states) && !document_role(role) && !states.has(EDITABLE) && role != 79
+    searchable_branch(role, states) && !document_role(role) && !states.has(EDITABLE) && role != 79
 }
 
 fn status_label(role: u32, ancestors: &[Ancestor]) -> bool {
@@ -442,44 +500,49 @@ fn matches_query(query: Option<&str>, name: &str, role: &str) -> bool {
 }
 
 impl Window {
-    async fn document_priority(&self) -> (HashSet<OwnedObjectPath>, HashSet<OwnedObjectPath>) {
-        let mut landmarks = CollectionRule::for_roles([LANDMARK]);
-        landmarks
-            .attributes
-            .insert("xml-roles".into(), "main".into());
-        let mut route = HashSet::new();
-        let mut roots = HashSet::new();
-        let documents = self
-            .tree
-            .collection_matches(&self.path, CollectionRule::for_roles([DOCUMENT_WEB]))
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        for document in documents.into_iter().take(4) {
-            let Ok(Some(parents)) = self.tree.visible_parents(&self.path, &document).await else {
-                continue;
-            };
-            let main = self
-                .tree
-                .collection_matches(&document, landmarks.clone())
-                .await;
-            let mut found_main = false;
-            for candidate in main.ok().flatten().into_iter().flatten().take(4) {
-                if let Ok(Some(parents)) = self.tree.visible_parents(&self.path, &candidate).await
-                    && parents.contains_key(&document)
-                {
-                    route.extend(parents.into_keys());
-                    roots.insert(candidate);
-                    found_main = true;
-                }
-            }
-            if !found_main {
-                route.extend(parents.into_keys());
-                roots.insert(document);
+    // Collection is only a hint. A missing, slow or incomplete implementation
+    // changes exploration order but cannot bypass the normal ancestor checks.
+    async fn prefer_routes(
+        &self,
+        root: &OwnedObjectPath,
+        rule: CollectionRule,
+        routes: &mut HashSet<OwnedObjectPath>,
+    ) -> Vec<OwnedObjectPath> {
+        let Ok(Some(targets)) = self.tree.collection_matches(root, rule).await else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for target in targets.into_iter().take(4) {
+            if let Ok(Some(parents)) = self.tree.visible_parents(&self.path, &target).await
+                && (root == &self.path || parents.contains_key(root))
+            {
+                routes.extend(parents.into_keys());
+                found.push(target);
             }
         }
-        (route, roots)
+        found
+    }
+
+    async fn priority_routes(&self, document_only: bool) -> HashSet<OwnedObjectPath> {
+        let mut focus = CollectionRule::for_roles(0..=130);
+        focus.states[0] |= 1 << FOCUSED;
+        let mut routes = HashSet::new();
+        let mut content = HashSet::new();
+        let _ = timeout(PRIORITY_LOOKUP_TIME, async {
+            tokio::join!(self.prefer_routes(&self.path, focus, &mut routes), async {
+                if document_only {
+                    let docs = CollectionRule::for_roles((0..=130).filter(|&r| document_role(r)));
+                    let mut main = CollectionRule::for_roles([LANDMARK]);
+                    main.attributes.insert("xml-roles".into(), "main".into());
+                    for doc in self.prefer_routes(&self.path, docs, &mut content).await {
+                        self.prefer_routes(&doc, main.clone(), &mut content).await;
+                    }
+                }
+            });
+        })
+        .await;
+        routes.extend(content);
+        routes
     }
 
     async fn children(
@@ -606,7 +669,7 @@ impl Window {
                 parent,
             }));
         }
-        if private_branch(role, states)
+        if !searchable_branch(role, states)
             && self
                 .embedded_file_chooser(&path, &ancestors, role, states)
                 .await?
@@ -660,6 +723,7 @@ impl Window {
                     visit.candidate = Some(InspectedNode {
                         identity,
                         parent,
+                        editable: states.has(EDITABLE),
                         fields: fields(role, kind, &name, states),
                         bounds,
                     });
@@ -718,87 +782,41 @@ async fn inspect_inner(
         MAX_NODES
     };
     let query = query.map(|text| text.trim().to_lowercase());
-    let mut preferred = VecDeque::new();
-    let mut pending = VecDeque::new();
-    let mut deferred = VecDeque::new();
     let mut visited = HashSet::new();
     let mut candidates = Vec::new();
     let mut partial = None;
     let mut unlocated_icons = false;
     let mut witness = None;
-    let mut focus_route = HashSet::new();
-    let mut focus_targets = HashSet::new();
-    let mut document_route = HashSet::new();
-    let mut document_roots = HashSet::new();
-    if within.is_none() && !match_status {
-        // A wide sidebar can consume the bounded breadth-first scan before
-        // reaching the active pane. Use Collection only to order exploration.
-        // Every returned node still follows the ordinary verification path.
-        let mut rule = CollectionRule::for_roles(0..=130);
-        rule.states[0] |= 1 << FOCUSED;
-        let order_by_focus = async {
-            if let Ok(Some(targets)) = window.tree.collection_matches(&window.path, rule).await {
-                for target in targets.into_iter().take(4) {
-                    if let Ok(Some(parents)) =
-                        window.tree.visible_parents(&window.path, &target).await
-                    {
-                        focus_route.extend(parents.into_keys());
-                        focus_targets.insert(target);
-                    }
-                }
-            }
-        };
-        let document_order = async {
-            if document_only {
-                (document_route, document_roots) = window.document_priority().await;
-            }
-        };
-        let _ = tokio::join!(
-            timeout(PRIORITY_LOOKUP_TIME, order_by_focus),
-            timeout(PRIORITY_LOOKUP_TIME, document_order)
-        );
-    }
+    let routes = if within.is_none() && !match_status {
+        window.priority_routes(document_only).await
+    } else {
+        HashSet::new()
+    };
+    let mut pending = Frontier::new(queue_limit, routes);
     let mut ancestor_bounds = Vec::new();
     if let Some(reference) = within {
         let (_, bounds) = window.resolve(reference).await?;
         ancestor_bounds = bounds;
-        pending.push_back(Pending {
-            path: reference.node.clone(),
-            ancestors: reference.ancestors.clone(),
-            parent: None,
-        });
+        if !pending.enqueue(1, vec![reference.node.clone()], &reference.ancestors, None) {
+            partial = Some("traversal_limit");
+        }
     } else {
         let (children, incomplete) = window.children(&window.path, queue_limit).await?;
         if incomplete {
             partial = Some("unverifiable_subtree");
         }
         visited.insert(window.path.clone());
-        for path in children {
-            let queue = if document_route.contains(&path) {
-                &mut preferred
-            } else {
-                &mut pending
-            };
-            queue.push_back(Pending {
-                path,
-                ancestors: Vec::new(),
-                parent: None,
-            });
-        }
+        pending.enqueue(1, children, &[], None);
     }
     let deadline = Instant::now() + SCAN_TIME;
-    'scan: while !preferred.is_empty() || !pending.is_empty() || !deferred.is_empty() {
+    'scan: while !pending.nodes.is_empty() {
         let mut batch = Vec::with_capacity(SCAN_CONCURRENCY);
         while batch.len() < SCAN_CONCURRENCY && visited.len() < node_limit {
-            let Some(node) = preferred
-                .pop_front()
-                .or_else(|| pending.pop_front())
-                .or_else(|| deferred.pop_front())
-            else {
+            let Some((cost, node)) = pending.pop() else {
                 break;
             };
             if visited.insert(node.path.clone()) {
-                batch.push(node);
+                batch.push((cost, node));
             } else {
                 partial = Some("unverifiable_subtree");
             }
@@ -812,7 +830,7 @@ async fn inspect_inner(
 
         // The parent branches are already verified. Read sibling branches
         // concurrently so a stalled read cannot hide siblings that completed.
-        let mut observations = stream::iter(batch.into_iter().enumerate().map(|(index, node)| {
+        let visits = batch.into_iter().enumerate().map(|(index, (cost, node))| {
             let window = &window;
             let query = query.as_deref();
             async move {
@@ -834,23 +852,21 @@ async fn inspect_inner(
                     Ok::<_, &'static str>(Some((parent, children)))
                 }
                 .await;
-                (index, visit, expansion)
+                (index, cost, visit, expansion)
             }
-        }))
-        .buffer_unordered(SCAN_CONCURRENCY);
+        });
+        let mut observations = stream::iter(visits).buffer_unordered(SCAN_CONCURRENCY);
         let mut completed = Vec::with_capacity(SCAN_CONCURRENCY);
-        let timed_out = loop {
-            match timeout_at(deadline, observations.next()).await {
-                Ok(Some(observation)) => completed.push(observation),
-                Ok(None) => break false,
-                Err(_) => {
-                    break true;
-                }
+        let timed_out = timeout_at(deadline, async {
+            while let Some(observation) = observations.next().await {
+                completed.push(observation);
             }
-        };
+        })
+        .await
+        .is_err();
         // Preserve queue order independently of when the provider replied.
-        completed.sort_unstable_by_key(|(index, _, _)| *index);
-        for (_, visit, expansion) in completed {
+        completed.sort_unstable_by_key(|(index, ..)| *index);
+        for (_, cost, visit, expansion) in completed {
             if let Some(found) = visit.status_match {
                 witness = Some(found);
                 break 'scan;
@@ -861,53 +877,16 @@ async fn inspect_inner(
                 .as_ref()
                 .is_some_and(|candidate| group_role(candidate.identity.role).is_some())
                 .then_some(candidates.len());
-            candidates.extend(visit.candidate);
+            if let Some(candidate) = visit.candidate {
+                candidates.push((cost, candidate));
+            }
             if visit.incomplete || expansion.is_err() {
                 partial = Some("unverifiable_subtree");
             }
-            let Ok(Some((mut parent, children))) = expansion else {
-                continue;
-            };
-            parent.parent = group.or(parent.parent);
-            let in_document = document_roots.contains(&parent.path)
-                || parent
-                    .ancestors
-                    .iter()
-                    .any(|a| document_roots.contains(&a.path));
-            for (index, path) in children.into_iter().enumerate() {
-                if parent.ancestors.len() >= MAX_DEPTH {
-                    partial = Some("traversal_limit");
-                    break;
-                }
-                // Sample siblings before committing the remaining scan to a
-                // single wide table, menu or sidebar. Bound both queues.
-                let priority = focus_route.contains(&path)
-                    || focus_targets.contains(&parent.path)
-                    || parent
-                        .ancestors
-                        .iter()
-                        .any(|a| focus_targets.contains(&a.path));
-                let queue = if document_route.contains(&path) || in_document && index < 8 {
-                    &mut preferred
-                } else if index < 8 || focus_route.contains(&path) {
-                    &mut pending
-                } else {
-                    &mut deferred
-                };
-                if queue.len() == queue_limit {
-                    partial = Some("traversal_limit");
-                    continue;
-                }
-                let child = Pending {
-                    path,
-                    ancestors: parent.ancestors.clone(),
-                    parent: parent.parent,
-                };
-                if priority {
-                    queue.push_front(child);
-                } else {
-                    queue.push_back(child);
-                }
+            if let Ok(Some((parent, children))) = expansion
+                && !pending.enqueue(cost, children, &parent.ancestors, group.or(parent.parent))
+            {
+                partial = Some("traversal_limit");
             }
         }
         if timed_out {
@@ -952,77 +931,13 @@ async fn inspect_inner(
     {
         return Err(SCOPE_ERROR);
     }
-    let mut included = HashSet::new();
-    let mut eligible = Vec::with_capacity(candidates.len());
-    let in_scope = |index: usize| {
-        !document_only || has_document_ancestor(&candidates[index].identity.ancestors)
-    };
-    for (index, candidate) in candidates.iter().enumerate() {
-        let ok = current.contains_visible(&visible, candidate.bounds)
-            && candidate.parent.is_none_or(|parent| eligible[parent]);
-        eligible.push(ok);
-        if !ok {
-            partial = Some("unverifiable_subtree");
-            continue;
-        }
-        if in_scope(index)
-            && matches_query(
-                query.as_deref(),
-                &candidate.identity.name,
-                candidate.fields["role"].as_str().unwrap_or_default(),
-            )
-        {
-            let mut cursor = Some(index);
-            while let Some(i) = cursor.filter(|&i| in_scope(i)) {
-                if !included.insert(i) {
-                    break;
-                }
-                cursor = candidates[i].parent;
-            }
-        }
-    }
-    if included.len() > MAX_RESULTS {
-        partial = Some("more_controls_available");
-        let mut prioritized: Vec<_> = included.into_iter().collect();
-        prioritized.sort_by_key(|&index| {
-            let node = &candidates[index];
-            (
-                node.fields["focused"] != true,
-                group_role(node.identity.role).is_none(),
-                index,
-            )
-        });
-        included = HashSet::new();
-        for index in prioritized {
-            let mut context = Vec::new();
-            let mut cursor = Some(index);
-            while let Some(i) = cursor.filter(|&i| in_scope(i)) {
-                if included.contains(&i) {
-                    break;
-                }
-                context.push(i);
-                cursor = candidates[i].parent;
-            }
-            if included.len() + context.len() <= MAX_RESULTS {
-                included.extend(context);
-            }
-            if included.len() == MAX_RESULTS {
-                break;
-            }
-        }
-    }
-    let mut nodes = Vec::new();
-    let mut positions = HashMap::new();
-    for (index, mut c) in candidates.into_iter().enumerate() {
-        if included.contains(&index) {
-            if document_only {
-                c.fields["bounds"] = json!(c.bounds);
-            }
-            c.parent = c.parent.and_then(|idx| positions.get(&idx).copied());
-            positions.insert(index, nodes.len());
-            nodes.push(c);
-        }
-    }
+    let nodes = select_nodes(
+        candidates,
+        document_only,
+        query.as_deref(),
+        |bounds| current.contains_visible(&visible, bounds),
+        &mut partial,
+    );
     Ok(Inspection {
         status_match,
         focus: Some(crate::input::KeyboardFocus {
@@ -1037,6 +952,91 @@ async fn inspect_inner(
             partial
         },
     })
+}
+
+// A truncated response must still identify the row or group of every
+// selected control. Never spend the last slot on a context-free child.
+fn fit_results(
+    mut ranked: Vec<(bool, bool, u64, usize)>,
+    parent: impl Fn(usize) -> Option<usize>,
+    partial: &mut Option<&'static str>,
+) -> HashSet<usize> {
+    ranked.sort_unstable();
+    let mut included = HashSet::new();
+    let mut context = Vec::new();
+    for (_, _, _, index) in ranked {
+        if included.contains(&index) {
+            continue;
+        }
+        if included.len() == MAX_RESULTS {
+            partial.get_or_insert("more_controls_available");
+            break;
+        }
+        context.clear();
+        let mut cursor = Some(index);
+        while let Some(i) = cursor.filter(|i| !included.contains(i)) {
+            context.push(i);
+            cursor = parent(i);
+        }
+        if included.len() + context.len() <= MAX_RESULTS {
+            included.extend(context.drain(..));
+        } else {
+            partial.get_or_insert("more_controls_available");
+        }
+    }
+    included
+}
+
+fn select_nodes(
+    candidates: Vec<(u64, InspectedNode)>,
+    document_only: bool,
+    query: Option<&str>,
+    visible: impl Fn(Region) -> bool,
+    partial: &mut Option<&'static str>,
+) -> Vec<InspectedNode> {
+    let mut eligible = Vec::with_capacity(candidates.len());
+    let mut ranked = Vec::new();
+    let in_scope = |i: usize| {
+        !document_only || has_document_ancestor(&candidates[i].1.identity.ancestors)
+    };
+    for (index, (cost, node)) in candidates.iter().enumerate() {
+        let ok = visible(node.bounds) && node.parent.is_none_or(|parent| eligible[parent]);
+        eligible.push(ok);
+        if !ok {
+            partial.get_or_insert("unverifiable_subtree");
+            continue;
+        }
+        let role = node.fields["role"].as_str().unwrap_or_default();
+        if in_scope(index) && matches_query(query, &node.identity.name, role) {
+            // Keep focused controls first. Include their context as a unit,
+            // before filling spare slots with standalone groups.
+            ranked.push((
+                node.fields["focused"] != true,
+                group_role(node.identity.role).is_some(),
+                *cost,
+                index,
+            ));
+        }
+    }
+    let included = fit_results(
+        ranked,
+        |i| candidates[i].1.parent.filter(|&parent| in_scope(parent)),
+        partial,
+    );
+    // Restore provider traversal order so parent indices precede children.
+    let mut nodes = Vec::new();
+    let mut positions = vec![None; candidates.len()];
+    for (i, (_, mut node)) in candidates.into_iter().enumerate() {
+        if included.contains(&i) {
+            if document_only {
+                node.fields["bounds"] = json!(node.bounds);
+            }
+            node.parent = node.parent.and_then(|idx| positions[idx]);
+            positions[i] = Some(nodes.len());
+            nodes.push(node);
+        }
+    }
+    nodes
 }
 
 /// Resolve exact-name uniqueness with the legacy resolver, which can use the
@@ -1089,7 +1089,7 @@ async fn reference_for_match(
             break;
         }
         let (role, state) = window.tree.role_and_state(parent.as_str()).await?;
-        if private_branch(role, state) || state.has(EDITABLE) || role == 79 {
+        if !searchable_branch(role, state) || state.has(EDITABLE) || role == 79 {
             return Err(STALE_REF);
         }
         let group_name = if group_role(role).is_some() {
@@ -1108,7 +1108,7 @@ async fn reference_for_match(
         return Err(STALE_REF);
     }
     ancestors.reverse();
-    let (role, _) = window.tree.role_and_state(node.as_str()).await?;
+    let (role, states) = window.tree.role_and_state(node.as_str()).await?;
     let identity = ElementRef {
         tree: window.tree.clone(),
         xid: window.scope.xid,
@@ -1129,6 +1129,7 @@ async fn reference_for_match(
         InspectedNode {
             identity,
             parent: None,
+            editable: states.has(EDITABLE),
             fields: resolved.fields,
             bounds: resolved.matched.control.bounds,
         },
@@ -1174,6 +1175,9 @@ pub(in crate::desktop) async fn ambiguity_candidates(
     .ok()?
     .ok()
 }
+
+#[cfg(test)]
+mod discovery_tests;
 
 #[cfg(test)]
 mod status_tests {
