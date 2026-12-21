@@ -412,7 +412,8 @@ impl PointerPhase {
             let total = steps.unsigned_abs();
             scroll_counts(&mut fields, confirmed, total, activation_unknown);
             fields["message"] = json!(format!(
-                "Confirmed {confirmed} of {total} scroll steps. {}", error.message
+                "Confirmed {confirmed} of {total} scroll steps. {}",
+                error.message
             ));
         }
         CallToolResult::structured_error(fields)
@@ -576,11 +577,10 @@ mod tests {
             assert!(second.result.send(Err("Local input".into())).is_ok());
         };
         let work = desktop.move_pointer(target(), InputAction::new());
-        let (result, ()) = tokio::time::timeout(Duration::from_secs(1), async {
-            tokio::join!(work, panel)
-        })
-        .await
-        .unwrap();
+        let (result, ()) =
+            tokio::time::timeout(Duration::from_secs(1), async { tokio::join!(work, panel) })
+                .await
+                .unwrap();
         let fields = result.structured_content.unwrap();
         assert_eq!(fields["status"], "partially_sent");
         assert_eq!(fields["pointer_motion"], "dispatched");

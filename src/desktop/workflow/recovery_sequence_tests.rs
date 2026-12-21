@@ -11,7 +11,8 @@ fn workflow(observe: Option<&str>) -> Workflow {
         "session_id":SESSION, "request_id":"coordinate-miss", "observe":observe,
         "window":{"app":"editor"},
         "steps":[{"op":"click_at","x":10,"y":10,"frame_id":OLD}, {"op":"key","key":"enter"}]
-    })).unwrap()
+    }))
+    .unwrap()
 }
 
 fn panel_status(recovery: bool) -> CallToolResult {

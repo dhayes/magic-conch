@@ -8,7 +8,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::desktop::{Controller, Phase, State};
+use crate::desktop::{Access, Controller, Phase, State};
 
 use super::{APP_ID, APP_NAME};
 
@@ -16,8 +16,7 @@ use super::{APP_ID, APP_NAME};
 pub(super) enum Status {
     Disconnected,
     Starting(u64),
-    ViewOnly(u64),
-    Control(u64),
+    Sharing(u64, Access),
 }
 
 impl From<&State> for Status {
@@ -25,29 +24,43 @@ impl From<&State> for Status {
         match &state.phase {
             Phase::Disconnected => Self::Disconnected,
             Phase::Starting => Self::Starting(state.generation),
-            Phase::Live(session) if session.control_enabled() => Self::Control(state.generation),
-            Phase::Live(_) => Self::ViewOnly(state.generation),
+            Phase::Live(session) => Self::Sharing(state.generation, session.access()),
         }
     }
 }
 
 impl Status {
-    fn label(self) -> &'static str {
+    fn label(self) -> String {
         match self {
-            Self::Disconnected => "Disconnected",
-            Self::Starting(_) => "Starting sharing",
-            Self::ViewOnly(_) => "Sharing · View only",
-            Self::Control(_) => "Sharing · Keyboard and pointer control",
+            Self::Disconnected => "Disconnected".into(),
+            Self::Starting(_) => "Starting sharing".into(),
+            Self::Sharing(_, access) => format!("Sharing · {}", access.label()),
         }
     }
 
     fn generation(self) -> Option<u64> {
         match self {
             Self::Disconnected => None,
-            Self::Starting(generation) | Self::ViewOnly(generation) | Self::Control(generation) => {
-                Some(generation)
-            }
+            Self::Starting(generation) | Self::Sharing(generation, _) => Some(generation),
         }
+    }
+}
+
+#[test]
+fn pointer_only_and_cross_display_grants_remain_distinct_while_sharing() {
+    for (access, scope) in [
+        (Access::ViewOnly, "unavailable"),
+        (Access::Pointer, "unavailable"),
+        (Access::SharedDisplay, "shared_display"),
+        (Access::AnyFocusedWindow, "focused_window_any_display"),
+    ] {
+        let status = Status::Sharing(7, access);
+        assert_eq!(status.generation(), Some(7));
+        assert_eq!(access.keyboard_scope(), scope);
+        let label = status.label().to_lowercase();
+        assert_eq!(label.contains("keyboard"), scope != "unavailable");
+        assert_eq!(label.contains("pointer"), access != Access::ViewOnly);
+        assert_eq!(label.contains("any display"), access == Access::AnyFocusedWindow);
     }
 }
 
@@ -85,7 +98,7 @@ impl Tray for Indicator {
 
     fn icon_name(&self) -> String {
         match self.status {
-            Status::ViewOnly(_) | Status::Control(_) => "screen-shared-symbolic",
+            Status::Sharing(_, _) => "screen-shared-symbolic",
             Status::Disconnected | Status::Starting(_) => "video-display-symbolic",
         }
         .into()
@@ -94,7 +107,7 @@ impl Tray for Indicator {
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
             title: APP_NAME.into(),
-            description: self.status.label().into(),
+            description: self.status.label(),
             ..Default::default()
         }
     }
@@ -107,7 +120,7 @@ impl Tray for Indicator {
         let generation = self.status.generation();
         vec![
             StandardItem {
-                label: self.status.label().into(),
+                label: self.status.label(),
                 enabled: false,
                 ..Default::default()
             }

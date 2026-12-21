@@ -440,7 +440,9 @@ impl Controller {
         .finish(&action, result, recovery)
     }
 
-    pub(super) async fn changed_pointer_frame<F: Future<Output = Result<(CaptureInfo, Vec<u8>)>>>(
+    pub(super) async fn changed_pointer_frame<
+        F: Future<Output = Result<(CaptureInfo, Vec<u8>)>>,
+    >(
         &self,
         baseline: &Arc<stability::PointerBaseline>,
         capture: &impl Fn() -> F,
@@ -515,22 +517,36 @@ impl State {
         targeted: bool,
     ) -> Result<InputEvidence> {
         ensure!(self.generation == lease.generation, "Control session ended");
-        ensure!(!self.local_active, "Local user is active. Call wait_for_control.");
+        ensure!(
+            !self.local_active,
+            "Local user is active. Call wait_for_control."
+        );
         action.check_session(&self.session_id)?;
-        let keyboard = action.keyboard_frame_id()
+        let keyboard = action
+            .keyboard_frame_id()
             .filter(|_| keyboard_frame_required)
             .and_then(|token| self.current_keyboard_observation(token));
-        let window = match action.accessible_click().and_then(|click| click.window_frame_id.as_deref()) {
+        let window = match action
+            .accessible_click()
+            .and_then(|click| click.window_frame_id.as_deref())
+        {
             Some(token) => {
-                let observed = self.current_keyboard_observation(token)
-                    .context("The window observation is stale. Check the intended focused window again.")?;
+                let observed = self.current_keyboard_observation(token).context(
+                    "The window observation is stale. Check the intended focused window again.",
+                )?;
                 Some((observed.focus, observed.observed_at))
             }
             None => None,
         };
-        if self.needs_observation && action.accessible_click().is_none() && !targeted && keyboard.is_none() {
+        if self.needs_observation
+            && action.accessible_click().is_none()
+            && !targeted
+            && keyboard.is_none()
+        {
             if keyboard_frame_required {
-                bail!("After handoff, inspect the focused window for keyboard evidence or take a fresh screenshot.");
+                bail!(
+                    "After handoff, inspect the focused window for keyboard evidence or take a fresh screenshot."
+                );
             }
             bail!("Take a fresh screenshot after handoff.");
         }
@@ -553,8 +569,9 @@ impl State {
         Ok(InputEvidence {
             frame,
             focus,
-            focused_ref: keyboard.and_then(|e| e.focused_ref.as_ref())
-                .map(|token| AccessibleClickTarget::Reference(token.clone(), ReferenceUse::InspectState)),
+            focused_ref: keyboard.and_then(|e| e.focused_ref.as_ref()).map(|token| {
+                AccessibleClickTarget::Reference(token.clone(), ReferenceUse::InspectState)
+            }),
             keyboard_time: keyboard.map(|e| e.observed_at),
             window,
             input_pace: self.input_pace,
@@ -569,10 +586,16 @@ impl InputEvidence {
             frame.ensure_recent()?;
         }
         if let Some(time) = self.keyboard_time {
-            ensure!(time.elapsed() <= crate::input::FRAME_AGE, "Keyboard observation expired. Inspect the focused window again.");
+            ensure!(
+                time.elapsed() <= crate::input::FRAME_AGE,
+                "Keyboard observation expired. Inspect the focused window again."
+            );
         }
         if let Some((_, time)) = self.window {
-            ensure!(time.elapsed() <= crate::input::FRAME_AGE, "The window observation expired. Check the intended focused window again.");
+            ensure!(
+                time.elapsed() <= crate::input::FRAME_AGE,
+                "The window observation expired. Check the intended focused window again."
+            );
         }
         Ok(())
     }
@@ -594,7 +617,13 @@ impl InputOutcome {
         result: Result<()>,
         recovery: Option<&mut Option<PointerRecovery>>,
     ) -> CallToolResult {
-        let Self { started, already_satisfied, progress, verification, next_keyboard_frame } = self;
+        let Self {
+            started,
+            already_satisfied,
+            progress,
+            verification,
+            next_keyboard_frame,
+        } = self;
         let report = InputReport::for_action(action);
         let expected_focus = action.expected_focus_ref();
         let transition = action.accessible_click().and_then(|click| click.transition);

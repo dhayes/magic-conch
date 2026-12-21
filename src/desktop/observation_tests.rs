@@ -295,9 +295,42 @@ async fn visual_location_frame_does_not_replace_the_pointer_screenshot() {
 }
 
 #[tokio::test]
+async fn input_during_classification_prevents_a_later_capture() {
+    let controller = Arc::new(Controller::new());
+    let lease = controller.begin(InputPace::Immediate).unwrap();
+    let generation = lease.generation;
+    let revision = *controller.control_revision.borrow();
+    let weak = Arc::downgrade(&controller);
+    let router = Router::new().route(
+        "/api/chat",
+        post(move || {
+            let controller = weak.upgrade().unwrap();
+            async move {
+                controller.consume_pointer_frame(generation, revision).unwrap();
+                Json(json!({"message":{"content":r#"{"action":"click"}"#}}))
+            }
+        }),
+    );
+    start_model(&controller, router).await;
+    let preview = controller
+        .natural_action(
+            crate::natural::Instruction {
+                session_id: lease.session_id.clone(),
+                instruction: "Click Save".into(),
+                verification_region: None,
+            },
+            &lease.session_id,
+            || async { panic!("A preview must not follow input into a different scene") },
+        )
+        .await;
+    assert!(preview.unwrap_err().to_string().contains("Input occurred"));
+}
+
+#[tokio::test]
 async fn click_preview_checks_the_target_exactly_and_tolerates_local_changes_elsewhere() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let controller = Controller::new();
+    let lease = controller.begin(InputPace::Immediate).unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let counted = calls.clone();
     let router = Router::new().route(
@@ -329,7 +362,7 @@ async fn click_preview_checks_the_target_exactly_and_tolerates_local_changes_els
             .natural_action(
                 crate::natural::Instruction {
                     verification_region: None,
-                    session_id: "grant".into(),
+                    session_id: lease.session_id.clone(),
                     instruction: if change == "wording" {
                         "Click Save for this form"
                     } else {
@@ -337,7 +370,7 @@ async fn click_preview_checks_the_target_exactly_and_tolerates_local_changes_els
                     }
                     .into(),
                 },
-                "grant",
+                &lease.session_id,
                 || {
                     captures.set(captures.get() + 1);
                     let (mut info, mut png) = frame().unwrap();

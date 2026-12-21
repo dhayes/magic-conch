@@ -176,9 +176,7 @@ impl WorkflowClient {
         else {
             return unsupported("unavailable", "Start sharing in the panel.");
         };
-        if input
-            && let Some(rejection) = input_status_rejection(&status)
-        {
+        if input && let Some(rejection) = input_status_rejection(&status) {
             return rejection;
         }
         if workflow
@@ -251,17 +249,15 @@ impl Entry {
             } = step
             {
                 let switch = mode == Some(WaitMode::Switch);
-                let default = if switch { SWITCH_WAIT_LIMIT } else { WAIT_LIMIT };
+                let default = if switch {
+                    SWITCH_WAIT_LIMIT
+                } else {
+                    WAIT_LIMIT
+                };
                 let timeout = timeout_ms.map_or(default, Duration::from_millis);
-                let ready = wait_for_window(
-                    session_id,
-                    &next,
-                    control.as_ref(),
-                    timeout,
-                    switch,
-                    cancel,
-                )
-                .await;
+                let ready =
+                    wait_for_window(session_id, &next, control.as_ref(), timeout, switch, cancel)
+                        .await;
                 self.append(index, "wait", &ready, started);
                 if ready["status"] != "ok" {
                     stopped = true;
@@ -337,7 +333,8 @@ impl Entry {
         if !stopped && let Some(window) = wait_for {
             let timeout = wait_for_timeout_ms.map_or(WAIT_LIMIT, Duration::from_millis);
             let started = Instant::now();
-            let mut pending = wait_for_window(session_id, &window, None, timeout, false, cancel).await;
+            let mut pending =
+                wait_for_window(session_id, &window, None, timeout, false, cancel).await;
             if pending["status"] == "ok" {
                 previous_focus = focus_token(&pending);
                 pending = json!({"status":"ok"});

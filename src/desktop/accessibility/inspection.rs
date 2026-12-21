@@ -996,9 +996,8 @@ fn select_nodes(
 ) -> Vec<InspectedNode> {
     let mut eligible = Vec::with_capacity(candidates.len());
     let mut ranked = Vec::new();
-    let in_scope = |i: usize| {
-        !document_only || has_document_ancestor(&candidates[i].1.identity.ancestors)
-    };
+    let in_scope =
+        |i: usize| !document_only || has_document_ancestor(&candidates[i].1.identity.ancestors);
     for (index, (cost, node)) in candidates.iter().enumerate() {
         let ok = visible(node.bounds) && node.parent.is_none_or(|parent| eligible[parent]);
         eligible.push(ok);

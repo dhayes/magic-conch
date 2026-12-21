@@ -73,8 +73,7 @@ impl State {
             return Some(self.remember_keyboard_focus(focus, observed_at, None));
         };
         let observation = self.current_keyboard_observation(token)?;
-        (observation.focus == focus && observation.focused_ref.is_some())
-            .then(|| token.to_owned())
+        (observation.focus == focus && observation.focused_ref.is_some()).then(|| token.to_owned())
     }
 }
 
@@ -220,25 +219,52 @@ mod tests {
         let controller = Controller::new();
         let mut state = controller.state.lock().unwrap();
         let start = Instant::now();
-        let focus = KeyboardFocus { leaf: 1, managed_window: Some(42) };
+        let focus = KeyboardFocus {
+            leaf: 1,
+            managed_window: Some(42),
+        };
         let window = state.checked_focus_token(focus, start, None).unwrap();
-        assert!(state.checked_focus_token(focus, start, Some(&window)).is_none());
+        assert!(
+            state
+                .checked_focus_token(focus, start, Some(&window))
+                .is_none()
+        );
 
         let field = state.remember_keyboard_focus(focus, start, Some("field".into()));
         let changed = KeyboardFocus { leaf: 2, ..focus };
         let now = Instant::now();
-        assert!(state.checked_focus_token(changed, now, Some(&field)).is_none());
+        assert!(
+            state
+                .checked_focus_token(changed, now, Some(&field))
+                .is_none()
+        );
         assert_eq!(
-            state.checked_focus_token(focus, now, Some(&field)).as_deref(),
+            state
+                .checked_focus_token(focus, now, Some(&field))
+                .as_deref(),
             Some(field.as_str())
         );
-        assert_eq!(state.current_keyboard_observation(&field).unwrap().observed_at, start);
+        assert_eq!(
+            state
+                .current_keyboard_observation(&field)
+                .unwrap()
+                .observed_at,
+            start
+        );
         state.input_revision += 1;
-        assert!(state.checked_focus_token(focus, now, Some(&field)).is_none());
+        assert!(
+            state
+                .checked_focus_token(focus, now, Some(&field))
+                .is_none()
+        );
 
         let old = now - crate::input::FRAME_AGE - std::time::Duration::from_secs(1);
         let expired = state.remember_keyboard_focus(focus, old, Some("field".into()));
-        assert!(state.checked_focus_token(focus, now, Some(&expired)).is_none());
+        assert!(
+            state
+                .checked_focus_token(focus, now, Some(&expired))
+                .is_none()
+        );
     }
 
     #[test]

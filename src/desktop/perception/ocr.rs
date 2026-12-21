@@ -218,9 +218,9 @@ async fn recognize(
                 ("ppocr", "whole_text_region", None, matches)
             }
             miss => {
-                let executable = fallback.as_deref().context(
-                    "Install Tesseract with English language data or configure PP-OCR.",
-                )?;
+                let executable = fallback
+                    .as_deref()
+                    .context("Install Tesseract with English language data or configure PP-OCR.")?;
                 let reason = miss.map(|_| "ppocr_no_match").or(failure);
                 let hits = tesseract(executable, crop, label, mode, bounds).await?;
                 ("tesseract", "recognized_word_span", reason, hits)
@@ -308,7 +308,10 @@ mod tests {
             "5\t1\t1\t1\t2\t1\t2\t12\t14\t7\t90\tURL2\n",
         );
         let find = |text, mode| recognized_spans(tsv, text, mode, (30, 20));
-        assert_eq!(find("Copy   URL", MatchMode::Line), vec![([2, 1, 19, 9], 1)]);
+        assert_eq!(
+            find("Copy   URL", MatchMode::Line),
+            vec![([2, 1, 19, 9], 1)]
+        );
         assert_eq!(find("URL", MatchMode::Words), vec![([12, 1, 19, 9], 1)]);
         assert!(find("URL", MatchMode::Line).is_empty());
         assert!(find("URL URL2", MatchMode::Words).is_empty());

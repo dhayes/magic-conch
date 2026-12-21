@@ -4,14 +4,12 @@
 
 mod accessibility;
 mod adapter;
-mod execution;
-mod frames;
-mod requests;
-mod status;
 mod bridge;
 pub(crate) mod diagnostics;
 mod displays;
+mod execution;
 pub(crate) mod focus_context;
+mod frames;
 pub(crate) mod key_holds;
 mod keyboard;
 mod keyboard_requests;
@@ -21,8 +19,10 @@ mod model;
 mod observation_tests;
 pub(crate) mod overview;
 pub(crate) mod perception;
+mod requests;
 mod semantic;
 mod stability;
+mod status;
 mod ui;
 pub(crate) mod window_tools;
 pub(crate) mod workflow;
@@ -50,21 +50,21 @@ use crate::{
     x11,
 };
 #[cfg(test)]
-pub(crate) use bridge::tests::check_x11_input_replies;
-pub(crate) use adapter::{call, panel_status, panel_status_with_accessibility, preview_without_model};
-use adapter::scrub_monitor_status;
-#[cfg(test)]
 use adapter::screenshot_on_wire;
+use adapter::scrub_monitor_status;
+pub(crate) use adapter::{
+    call, panel_status, panel_status_with_accessibility, preview_without_model,
+};
+#[cfg(test)]
+pub(crate) use bridge::tests::check_x11_input_replies;
 pub(crate) use bridge::{Request, call_input, is_request_too_large};
 pub(crate) use keyboard::watch as watch_keyboard;
 pub(crate) use ui::run;
 
 const MISSING_PROVIDER_GUIDANCE: &str =
     "Accessibility is unavailable in this window. Use pixels or recheck after focus changes.";
-const NAMED_CONTROL_GUIDANCE: &str =
-    "Use an exact name or inspect_window reference for click_accessible. Resolve ambiguity before input.";
-pub(crate) const FALLBACK_GUIDANCE: &str =
-    "Use current pixels for visual targets and verified references for controls. Reobserve after a change.";
+const NAMED_CONTROL_GUIDANCE: &str = "Use an exact name or inspect_window reference for click_accessible. Resolve ambiguity before input.";
+pub(crate) const FALLBACK_GUIDANCE: &str = "Use current pixels for visual targets and verified references for controls. Reobserve after a change.";
 
 // Executing the procfs reference keeps helpers on the running panel's build even
 // when a package upgrade has unlinked the file named by std::env::current_exe.
@@ -198,16 +198,7 @@ impl State {
     }
 
     fn keyboard_scope(&self) -> &'static str {
-        match &self.phase {
-            Phase::Live(session) => match session.as_ref() {
-                Session::Wayland(sharing) if sharing.keyboard_enabled() => {
-                    "focused_window_any_display"
-                }
-                Session::X11(sharing) if sharing.control_enabled() => "shared_display",
-                _ => "unavailable",
-            },
-            _ => "unavailable",
-        }
+        self.live().map_or(Access::ViewOnly, Session::access).keyboard_scope()
     }
 }
 
@@ -229,18 +220,52 @@ pub(crate) enum FramePurpose {
     InputScreenshot,
 }
 
+// Only native grants determine the scope shown in the tray, panel and MCP.
+// Pausing input changes availability but does not narrow the grant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Access {
+    ViewOnly,
+    Pointer,
+    SharedDisplay,
+    AnyFocusedWindow,
+}
+
+impl Access {
+    fn keyboard_scope(self) -> &'static str {
+        match self {
+            Self::ViewOnly | Self::Pointer => "unavailable",
+            Self::SharedDisplay => "shared_display",
+            Self::AnyFocusedWindow => "focused_window_any_display",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::ViewOnly => "View only",
+            Self::Pointer => "Pointer control",
+            Self::SharedDisplay => "Keyboard and pointer control",
+            Self::AnyFocusedWindow => "Pointer control and keyboard on any display",
+        }
+    }
+}
+
 impl Session {
+    fn access(&self) -> Access {
+        match self {
+            Self::Wayland(grant) if grant.control_enabled() => {
+                if grant.keyboard_enabled() { Access::AnyFocusedWindow } else { Access::Pointer }
+            }
+            Self::X11(grant) if grant.control_enabled() => Access::SharedDisplay,
+            _ => Access::ViewOnly,
+        }
+    }
+
     fn supports_named_control_input(&self) -> bool {
-        matches!(self, Self::X11(sharing) if sharing.control_enabled())
+        matches!(self, Self::X11(_)) && self.control_enabled()
     }
 
     fn control_enabled(&self) -> bool {
-        match self {
-            Self::Wayland(sharing) => sharing.control_enabled(),
-            Self::X11(sharing) => sharing.control_enabled(),
-            #[cfg(test)]
-            Self::ViewOnlyFixture => false,
-        }
+        self.access() != Access::ViewOnly
     }
 
     async fn frame(&self, purpose: FramePurpose) -> Result<(CaptureInfo, Vec<u8>)> {
@@ -691,14 +716,7 @@ impl Controller {
             state.last_activity = std::time::Instant::now();
         }
         state.needs_observation = control;
-        let access = match &session {
-            #[cfg(test)]
-            Session::ViewOnlyFixture => "view only",
-            _ if !control => "view only",
-            Session::Wayland(sharing) if !sharing.keyboard_enabled() => "pointer control",
-            Session::Wayland(_) => "pointer control and keyboard on any display",
-            Session::X11(_) => "keyboard and pointer control",
-        };
+        let access = session.access().label();
         state.phase = Phase::Live(Arc::new(session));
         state.notice = format!("Sharing {name} · {access}");
         drop(state);

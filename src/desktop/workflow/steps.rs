@@ -114,8 +114,14 @@ impl Step {
 
     pub(super) fn guard(&self, previous_requested_focus: bool) -> Guard {
         match self {
-            Self::Click { control: Some(_), .. } => Guard::Window,
-            Self::Type { frame_id: None, target_ref: None, .. }
+            Self::Click {
+                control: Some(_), ..
+            } => Guard::Window,
+            Self::Type {
+                frame_id: None,
+                target_ref: None,
+                ..
+            }
             | Self::Key { frame_id: None, .. }
             | Self::Shortcut { frame_id: None, .. } => {
                 if previous_requested_focus {
@@ -130,10 +136,18 @@ impl Step {
 
     pub(super) fn expected_focus(&self) -> Option<&str> {
         match self {
-            Self::Click { expected_focus_ref, .. }
-            | Self::Type { expected_focus_ref, .. }
-            | Self::Key { expected_focus_ref, .. }
-            | Self::Shortcut { expected_focus_ref, .. } => expected_focus_ref.as_deref(),
+            Self::Click {
+                expected_focus_ref, ..
+            }
+            | Self::Type {
+                expected_focus_ref, ..
+            }
+            | Self::Key {
+                expected_focus_ref, ..
+            }
+            | Self::Shortcut {
+                expected_focus_ref, ..
+            } => expected_focus_ref.as_deref(),
             _ => None,
         }
     }
@@ -151,7 +165,12 @@ impl Step {
     fn validate(&self) -> Result<(), String> {
         validate_ref(self.expected_focus())?;
         match self {
-            Step::Wait { window, control, timeout_ms, .. } => {
+            Step::Wait {
+                window,
+                control,
+                timeout_ms,
+                ..
+            } => {
                 window.validate()?;
                 if let Some(control) = control {
                     control.validate()?;
@@ -162,7 +181,12 @@ impl Step {
                     ));
                 }
             }
-            Step::Click { target_ref, control, expected_result, .. } => {
+            Step::Click {
+                target_ref,
+                control,
+                expected_result,
+                ..
+            } => {
                 match (target_ref, control) {
                     (Some(token), None) if input::valid_reference(token) => (),
                     (None, Some(query)) => query.validate()?,
@@ -176,7 +200,12 @@ impl Step {
                 }
             }
             Step::Check { target_ref, .. } => validate_ref(Some(target_ref))?,
-            Step::Type { target_ref, frame_id, text, .. } => {
+            Step::Type {
+                target_ref,
+                frame_id,
+                text,
+                ..
+            } => {
                 if target_ref.is_some() && frame_id.is_some() {
                     return Err("Type accepts a target_ref or a frame_id.".into());
                 }
@@ -316,7 +345,9 @@ impl Workflow {
                 if control.is_some() && status["supports_workflow_control_wait"] != true {
                     return Some("This panel does not support waiting for a named control.");
                 }
-                if *mode == Some(WaitMode::Switch) && status["supports_workflow_switch_wait"] != true {
+                if *mode == Some(WaitMode::Switch)
+                    && status["supports_workflow_switch_wait"] != true
+                {
                     return Some("This panel does not support fast window switches.");
                 }
             }
@@ -409,11 +440,12 @@ impl Guard {
             })?),
         };
         let Some(window) = window else {
-            return field.map(Some).ok_or_else(|| {
-                json!({"status":"miss","reason":"No window guard supplied."})
-            });
+            return field
+                .map(Some)
+                .ok_or_else(|| json!({"status":"miss","reason":"No window guard supplied."}));
         };
-        let checked = focus_context(session_id, window, None, false, field.as_deref(), cancel).await;
+        let checked =
+            focus_context(session_id, window, None, false, field.as_deref(), cancel).await;
         if checked["status"] != "ok" {
             return Err(checked);
         }

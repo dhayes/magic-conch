@@ -1,6 +1,6 @@
 use super::*;
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use crate::input::{Drag, DragPoint, Event, Point, PointerButton};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 #[test]
 fn old_panel_status_only_advertises_supported_selectors() {
@@ -23,8 +23,7 @@ async fn helpers_keep_the_running_image_after_package_replacement() {
     use std::{env, fs, os::unix::fs::symlink};
 
     const CHILD: &str = "DESKTOP_MCP_TEST_OLD_IMAGE";
-    const TEST: &str =
-        "desktop::tests::helpers_keep_the_running_image_after_package_replacement";
+    const TEST: &str = "desktop::tests::helpers_keep_the_running_image_after_package_replacement";
     if let Some(dir) = env::var_os(CHILD) {
         let image = std::path::PathBuf::from(dir).join("old-panel");
         assert_eq!(env::current_exe().unwrap(), image);
@@ -124,8 +123,7 @@ impl ReactiveApp {
     fn capture(&self) -> Result<(CaptureInfo, Vec<u8>)> {
         use std::sync::atomic::Ordering::SeqCst;
         let (info, original) = test_capture()?;
-        if self.scrolled.load(SeqCst) == 0 && !(self.replace_on_move && self.moved.load(SeqCst))
-        {
+        if self.scrolled.load(SeqCst) == 0 && !(self.replace_on_move && self.moved.load(SeqCst)) {
             return Ok((info, original));
         }
         let mut image = image::load_from_memory(&original)?.to_rgb8();
@@ -365,12 +363,7 @@ async fn rejected_click_returns_the_compared_frame_for_one_confirmed_retry() {
         assert!(controller.state.lock().unwrap().last_screenshot.is_none());
 
         let (delivered, response) = tokio::join!(
-            controller.deliver_pointer_recovery(
-                lease.clone(),
-                &mut panel,
-                data,
-                recovery.unwrap()
-            ),
+            controller.deliver_pointer_recovery(lease.clone(), &mut panel, data, recovery.unwrap()),
             async {
                 let size = client.read_u32().await.unwrap();
                 let mut bytes = vec![0; size as usize];
@@ -814,10 +807,7 @@ async fn drag_rechecks_both_regions_against_one_capture_before_motion_and_press(
                     } else {
                         &before
                     };
-                    std::future::ready(Ok((
-                        CaptureInfo::test_frame("compared", size),
-                        png.clone(),
-                    )))
+                    std::future::ready(Ok((CaptureInfo::test_frame("compared", size), png.clone())))
                 },
                 lease,
                 &mut socket,
@@ -942,8 +932,7 @@ async fn drag_reports_uncertain_press_motion_or_release() {
             ..Default::default()
         };
         let (_peer, mut socket) = UnixStream::pair().unwrap();
-        let result =
-            send_test_input(&controller, &app, Action::Drag(request), &mut socket).await;
+        let result = send_test_input(&controller, &app, Action::Drag(request), &mut socket).await;
         assert_eq!(result["status"], "outcome_unknown");
         assert_eq!(result["observe_before_retry"], true);
         assert_eq!(result["input_dispatch"], activation);
@@ -1086,8 +1075,7 @@ fn verified_model_envelope_cannot_be_dispatched_by_legacy_panel() {
         Description,
         Natural(serde_json::Value),
     }
-    let wire =
-        serde_json::to_vec(&Request::VerifiedModel(Box::new(Request::Description))).unwrap();
+    let wire = serde_json::to_vec(&Request::VerifiedModel(Box::new(Request::Description))).unwrap();
     assert!(serde_json::from_slice::<Legacy>(&wire).is_err());
     let result = serde_json::from_slice::<Request>(&wire).unwrap();
     assert!(matches!(result, Request::VerifiedModel(child) if child.uses_model()));
@@ -1340,10 +1328,9 @@ async fn result_verification_requires_the_same_window_even_for_a_same_app_dialog
         name: "Preview".into(),
         role: Some("button".into()),
     };
-    let baseline =
-        check_click_result_absent(std::future::ready(Ok(observation(Vec::new()))), None)
-            .await
-            .unwrap();
+    let baseline = check_click_result_absent(std::future::ready(Ok(observation(Vec::new()))), None)
+        .await
+        .unwrap();
     for after in [
         EvidenceWindow { pid: 21, xid: 11 },
         EvidenceWindow { pid: 20, xid: 11 },
@@ -1508,9 +1495,7 @@ async fn targeted_typing_stops_at_the_first_unit_after_field_focus_loss() {
             Action::TypeText(text),
             Ok(&app),
             |_| std::future::ready(Err(anyhow::anyhow!("unexpected geometry"))),
-            || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> {
-                panic!("semantic capture")
-            },
+            || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> { panic!("semantic capture") },
             lease,
             &mut socket,
             |_| std::future::ready(Err("unexpected named lookup".to_owned())),
@@ -1578,9 +1563,7 @@ async fn targeted_typing_releases_input_on_interrupted_native_call_and_honors_ex
             Action::TypeText(text),
             Ok(&sink),
             |_| std::future::ready(Err(anyhow::anyhow!("unexpected geometry"))),
-            || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> {
-                panic!("semantic capture")
-            },
+            || -> std::future::Ready<Result<(CaptureInfo, Vec<u8>)>> { panic!("semantic capture") },
             lease,
             &mut socket,
             |_| std::future::ready(Err("unexpected named lookup".to_owned())),
@@ -2456,8 +2439,7 @@ async fn physical_handoff_interrupts_typing_and_requires_a_new_observation() {
     );
     controller.activity(lease.generation, "idle");
     lease.session_id = controller.state.lock().unwrap().session_id.clone();
-    let refused =
-        send_test_input(&controller, &app, action(&lease.session_id), &mut socket).await;
+    let refused = send_test_input(&controller, &app, action(&lease.session_id), &mut socket).await;
     assert!(
         refused["message"]
             .as_str()
@@ -2583,9 +2565,7 @@ async fn x11_keyboard_requires_and_consumes_the_focused_frame() {
         (Some("semantic"), "sent"),
         (Some("semantic"), "rejected_before_dispatch"),
     ] {
-        if let Some(token @ ("expired" | "other-grant" | "other-window" | "semantic")) =
-            supplied
-        {
+        if let Some(token @ ("expired" | "other-grant" | "other-window" | "semantic")) = supplied {
             let mut state = controller.state.lock().unwrap();
             // The second use of the semantic token tests consumption.
             if state
@@ -2604,9 +2584,7 @@ async fn x11_keyboard_requires_and_consumes_the_focused_frame() {
                         session_id.clone()
                     },
                     observed_at: if token == "expired" {
-                        std::time::Instant::now()
-                            - crate::input::FRAME_AGE
-                            - Duration::from_secs(1)
+                        std::time::Instant::now() - crate::input::FRAME_AGE - Duration::from_secs(1)
                     } else {
                         std::time::Instant::now()
                     },

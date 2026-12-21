@@ -330,7 +330,9 @@ async fn preview(
     let reply: LayaReply = serde_json::from_slice(&response)?;
     ensure!(
         matches!(reply.status, LayaStatus::Corroborated) == reply.suggestion.is_some()
-            && reply.suggestion.is_none_or(|id| (1..=candidates.len()).contains(&id)),
+            && reply
+                .suggestion
+                .is_none_or(|id| (1..=candidates.len()).contains(&id)),
         "Inconsistent Laya reply."
     );
     let status = match reply.status {
@@ -436,7 +438,9 @@ impl Controller {
                 .try_acquire()
                 .context("Another desktop operation is in progress.")?;
             sharing.recheck_accessibility_scope(scope, &regions).await?;
-            let frame = session.frame(super::FramePurpose::VisualObservation).await?;
+            let frame = session
+                .frame(super::FramePurpose::VisualObservation)
+                .await?;
             sharing.recheck_accessibility_scope(scope, &regions).await?;
             frame
         };
@@ -472,7 +476,10 @@ impl Controller {
         let attempted = !unnamed.is_empty() && screen_text_available();
         if attempted {
             let (ids, regions): (Vec<_>, Vec<_>) = unnamed.into_iter().unzip();
-            match self.scan_labels(session, sharing, scope, regions, label).await {
+            match self
+                .scan_labels(session, sharing, scope, regions, label)
+                .await
+            {
                 Ok(scans) => {
                     for (id, scan) in ids.into_iter().zip(scans) {
                         for (bounds, occurrences) in scan.hits {
@@ -542,9 +549,10 @@ impl Controller {
         let (scope, candidates) = scoped_candidates(&before, &request.role)?;
         let evidence = candidate_evidence(&candidates);
         let (labels, used_ocr) = match (request.visible_label.as_deref(), native_scope) {
-            (Some(label), Some(native)) => self
-                .match_control_labels(session, sharing, &native, label, &candidates)
-                .await,
+            (Some(label), Some(native)) => {
+                self.match_control_labels(session, sharing, &native, label, &candidates)
+                    .await
+            }
             _ => (Value::Null, false),
         };
         let (model_status, suggestion, used_model) = preview(&request, &scope, &evidence).await?;

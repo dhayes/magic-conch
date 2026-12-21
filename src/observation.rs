@@ -25,6 +25,7 @@ pub(crate) static MODEL_CALLS: std::sync::atomic::AtomicUsize =
 
 const MAX_QUESTION_CHARS: usize = 1000;
 
+#[cfg(any(test, feature = "macos", all(target_os = "linux", feature = "desktop")))]
 /// Discover controls in the currently focused window of the active display grant.
 #[derive(Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -49,6 +50,7 @@ pub(crate) struct WindowInspection {
     pub(crate) document_only: bool,
 }
 
+#[cfg(any(test, feature = "macos", all(target_os = "linux", feature = "desktop")))]
 impl WindowInspection {
     pub(crate) fn validate(&self) -> Result<(), &'static str> {
         if self.session_id.as_ref().is_some_and(|s| {

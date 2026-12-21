@@ -305,6 +305,7 @@ impl Controller {
                 self.state.lock().unwrap().keyboard_scope(),
             )
         };
+        check_input()?;
         let vision_permit = self.vision_budget.acquire().map_err(anyhow::Error::msg)?;
         let decision = natural::classify_click(model, &request)
             .await

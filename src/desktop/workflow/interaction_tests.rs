@@ -145,7 +145,10 @@ async fn implicit_keyboard_actions_never_downgrade_verified_field_evidence() {
     for (step, command) in [
         (json!({"op":"type","text":"ok"}), "TypeText"),
         (json!({"op":"key","key":"left"}), "PressKey"),
-        (json!({"op":"shortcut","modifiers":["shift"],"key":"left"}), "PressShortcut"),
+        (
+            json!({"op":"shortcut","modifiers":["shift"],"key":"left"}),
+            "PressShortcut",
+        ),
     ] {
         for echoed in [TOKEN, FRAME] {
             let workflow: Workflow = serde_json::from_value(json!({
@@ -215,7 +218,10 @@ fn preflight_rejects_stale_frames_for_every_frame_based_action() {
     ] {
         for (prefix, consumes) in [
             (json!({"op":"wait","window":{"app":"editor"}}), false),
-            (json!({"op":"check","target_ref":TOKEN,"checked":true}), false),
+            (
+                json!({"op":"check","target_ref":TOKEN,"checked":true}),
+                false,
+            ),
             (json!({"op":"key","key":"tab"}), true),
             (json!({"op":"click_at","frame_id":TOKEN,"x":3,"y":5}), true),
         ] {
@@ -245,7 +251,9 @@ async fn context_keeps_capabilities_and_preferences_even_with_partial_native_evi
         ),
         (
             json!({"InspectWindow":{"session_id":SESSION,"request":{},"exact":null}}),
-            CallToolResult::structured_error(json!({"status":"unavailable","reason":"no provider"})),
+            CallToolResult::structured_error(
+                json!({"status":"unavailable","reason":"no provider"}),
+            ),
         ),
         (
             json!("Status"),

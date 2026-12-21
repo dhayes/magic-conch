@@ -6,7 +6,11 @@ use super::*;
 // publication, and model descriptions have different delivery guarantees.
 enum Read {
     Desktop(String),
-    Window(String, crate::observation::WindowInspection, Option<ControlQuery>),
+    Window(
+        String,
+        crate::observation::WindowInspection,
+        Option<ControlQuery>,
+    ),
     Control(ControlQuery),
     Text(perception::LocateText),
     Group(perception::SuggestControl),
@@ -39,11 +43,22 @@ impl Controller {
             Request::WaitForControl => self.wait_for_control(socket).await,
             Request::KeyHoldsV1(first) => self.serve_key_holds(first, socket).await,
             Request::FocusContext {
-                session_id, window, control, report_mismatch, keyboard_frame_id,
-            } => self.serve_focus_context(
-                socket, &session_id, &window, control.as_ref(),
-                report_mismatch.unwrap_or(false), keyboard_frame_id.as_deref(),
-            ).await,
+                session_id,
+                window,
+                control,
+                report_mismatch,
+                keyboard_frame_id,
+            } => {
+                self.serve_focus_context(
+                    socket,
+                    &session_id,
+                    &window,
+                    control.as_ref(),
+                    report_mismatch.unwrap_or(false),
+                    keyboard_frame_id.as_deref(),
+                )
+                .await
+            }
             Request::Input(action) | Request::InputV2(action) => {
                 self.serve_input(action, socket, false).await
             }
@@ -56,26 +71,42 @@ impl Controller {
                     return bridge::write(socket, &tool_error("Start sharing in the panel.")).await;
                 };
                 self.deliver_screenshot(
-                    &mut lease, socket, session.frame(FramePurpose::InputScreenshot),
-                ).await
+                    &mut lease,
+                    socket,
+                    session.frame(FramePurpose::InputScreenshot),
+                )
+                .await
             }
             Request::Description => self.serve_description(socket, None).await,
             Request::FocusedDescription(q) => {
-                self.serve_description(socket, Some(VisualRequest::Question(q))).await
+                self.serve_description(socket, Some(VisualRequest::Question(q)))
+                    .await
             }
             Request::LocateVisual(target) => {
-                self.serve_description(socket, Some(VisualRequest::Locate(target))).await
+                self.serve_description(socket, Some(VisualRequest::Locate(target)))
+                    .await
             }
             Request::InspectDesktop { session_id } => {
                 self.serve_read(socket, Read::Desktop(session_id)).await
             }
-            Request::InspectWindow { session_id, request, exact } => {
-                self.serve_read(socket, Read::Window(session_id, request, exact)).await
+            Request::InspectWindow {
+                session_id,
+                request,
+                exact,
+            } => {
+                self.serve_read(socket, Read::Window(session_id, request, exact))
+                    .await
             }
-            Request::AccessibilityControl(query) => self.serve_read(socket, Read::Control(query)).await,
+            Request::AccessibilityControl(query) => {
+                self.serve_read(socket, Read::Control(query)).await
+            }
             Request::LocateScreenText(text) => self.serve_read(socket, Read::Text(text)).await,
-            Request::SuggestWindowControl(group) => self.serve_read(socket, Read::Group(group)).await,
-            Request::Natural(instruction) => self.serve_read(socket, Read::Preview(instruction)).await,
+            Request::SuggestWindowControl(group) => {
+                self.serve_read(socket, Read::Group(group)).await
+            }
+            Request::Natural(instruction) => {
+                self.serve_read(socket, Read::Preview(instruction)).await
+            }
         }
     }
 
@@ -126,9 +157,11 @@ impl Controller {
         let mut model = self.model_revision.subscribe();
         let id = lease.session_id.clone();
         let read = self.describe_live(session.frame(FramePurpose::VisualObservation), &id, visual);
-        lease.deliver_observation_until(socket, read, async {
-            let _ = model.changed().await;
-        }).await?;
+        lease
+            .deliver_observation_until(socket, read, async {
+                let _ = model.changed().await;
+            })
+            .await?;
         Ok(())
     }
 
@@ -157,7 +190,9 @@ impl Controller {
                 _ = model.changed() => (),
             }
         };
-        lease.deliver_observation_until(socket, self.read(&session, &id, request), stop).await?;
+        lease
+            .deliver_observation_until(socket, self.read(&session, &id, request), stop)
+            .await?;
         Ok(())
     }
 
@@ -176,18 +211,28 @@ impl Controller {
                 crate::observation::inspection_failure("session_changed", CHANGED, REFRESH, false)
             }
             Read::Desktop(_) => self.inspect_desktop(session, id).await,
-            Read::Window(_, request, exact) => self.inspect_window(session, id, request, exact).await,
+            Read::Window(_, request, exact) => {
+                self.inspect_window(session, id, request, exact).await
+            }
             Read::Control(query) => self.find_control(session, id, query).await,
             Read::Preview(instruction) => {
-                self.natural_action(instruction, id, || session.frame(FramePurpose::VisualObservation))
-                    .await?
+                self.natural_action(instruction, id, || {
+                    session.frame(FramePurpose::VisualObservation)
+                })
+                .await?
             }
             Read::Text(text) => {
-                ensure!(text.session_id == id, "The text request belongs to a different sharing session.");
+                ensure!(
+                    text.session_id == id,
+                    "The text request belongs to a different sharing session."
+                );
                 self.locate_live_text(session, text).await?
             }
             Read::Group(group) => {
-                ensure!(group.session_id == id, "The group belongs to a different sharing session.");
+                ensure!(
+                    group.session_id == id,
+                    "The group belongs to a different sharing session."
+                );
                 self.suggest_control(session, group).await?
             }
         };
@@ -210,7 +255,8 @@ impl Controller {
             return bridge::write(
                 socket,
                 &InputReport::for_action(&action).error(false, "Start sharing in the panel."),
-            ).await;
+            )
+            .await;
         };
         let requested_session = action.session_id().to_owned();
         let visual_input =

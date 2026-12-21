@@ -39,7 +39,11 @@ impl Controller {
         self.control_status(state).apply(data);
     }
 
-    pub(super) fn add_input_control_guidance(&self, session_id: &str, data: &mut serde_json::Value) {
+    pub(super) fn add_input_control_guidance(
+        &self,
+        session_id: &str,
+        data: &mut serde_json::Value,
+    ) {
         let state = self.state.lock().unwrap();
         self.add_control_status(&state, data);
         let next_action = match data["control_state"].as_str() {
@@ -79,7 +83,10 @@ impl Controller {
         // lock needed by Stop or physical takeover while probing or encoding.
         let (probe_text, probe_laya) = {
             let state = self.state.lock().unwrap();
-            (state.live().is_some(), matches!(state.live(), Some(Session::X11(_))))
+            (
+                state.live().is_some(),
+                matches!(state.live(), Some(Session::X11(_))),
+            )
         };
         let screen_text = probe_text && perception::screen_text_available();
         let laya = probe_laya && perception::laya_available();

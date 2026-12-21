@@ -75,7 +75,9 @@ impl Observation {
         let mut data = json!({});
         if matches!(self, Self::Desktop | Self::Context) {
             data["desktop"] = fields(
-                Request::InspectDesktop { session_id: session_id.to_owned() },
+                Request::InspectDesktop {
+                    session_id: session_id.to_owned(),
+                },
                 session_id,
             )
             .await;
@@ -137,7 +139,11 @@ impl Observation {
 }
 
 async fn fields(request: Request, session_id: &str) -> Value {
-    let Some(fields) = desktop::call(request).await.ok().and_then(|r| r.structured_content) else {
+    let Some(fields) = desktop::call(request)
+        .await
+        .ok()
+        .and_then(|r| r.structured_content)
+    else {
         return json!({"status":"unavailable"});
     };
     // Untagged failure diagnostics are allowed, untagged evidence is not.
@@ -162,9 +168,10 @@ async fn screenshot(session_id: &str) -> Option<(Value, ContentBlock)> {
     if frame["session_id"] != session_id || !frame["frame_id"].is_string() {
         return None;
     }
-    let image = reply.content.into_iter().find(|block| {
-        block.as_image().is_some_and(|image| !image.data.is_empty())
-    })?;
+    let image = reply
+        .content
+        .into_iter()
+        .find(|block| block.as_image().is_some_and(|image| !image.data.is_empty()))?;
     Some((frame, image))
 }
 
@@ -173,10 +180,17 @@ pub(super) fn status(data: &Value) -> &str {
         return status;
     }
     if let Some(frame) = data.get("screenshot") {
-        return if frame["frame_id"].is_string() { "ok" } else { "unavailable" };
+        return if frame["frame_id"].is_string() {
+            "ok"
+        } else {
+            "unavailable"
+        };
     }
     let mut outcome = "ok";
-    for part in ["desktop", "window"].into_iter().filter_map(|key| data.get(key)) {
+    for part in ["desktop", "window"]
+        .into_iter()
+        .filter_map(|key| data.get(key))
+    {
         if part["status"] == "session_changed" {
             return "session_changed";
         }
