@@ -89,13 +89,6 @@ async fn dense_document_prioritizes_main_content_over_sidebar() -> Result<()> {
     assert!(limit <= 4096 && nodes.len() <= 48);
     assert!(nodes.iter().any(|node| node["role"] == "button"));
     eprintln!("Dense document traversal: {}", document["traversal"]);
-    let narrowed = client
-        .tool_reply(
-            "inspect_window",
-            json!({"document_only":true,"query":"Filter discussions"}),
-        )
-        .await?;
-    eprintln!("Dense document query: {}", narrowed["structuredContent"]);
     for name in [
         "First discussion result",
         "Second discussion result",

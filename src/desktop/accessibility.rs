@@ -669,9 +669,7 @@ impl Tree {
                     && states.is_showing()
                     && self.visible_parents(window, &document).await?.is_some()
                 {
-                    // This starts Firefox's remote bounds cache while the ownership walk runs.
-                    // Each matching control still needs verified bounds of its own.
-                    let _ = self.extents(document.as_str(), SCREEN).await;
+                    self.prime_document_geometry(&document).await;
                     pending.push_back(document);
                 }
             }
@@ -1167,6 +1165,13 @@ impl Tree {
             return Err(TREE_ERROR);
         };
         Ok((role, StateSet(u64::from(*low) | (u64::from(*high) << 32))))
+    }
+
+    // Remote providers can populate descendant geometry lazily. Request the
+    // visible document's extents before walking it. This is only a hint. Each
+    // control must still pass its own bounds, origin and hit checks.
+    async fn prime_document_geometry(&self, document: &OwnedObjectPath) {
+        let _ = self.extents(document.as_str(), SCREEN).await;
     }
 
     async fn extents(&self, path: &str, coordinates: u32) -> LookupResult<Geometry> {
