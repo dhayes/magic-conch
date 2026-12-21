@@ -39,9 +39,11 @@ The macOS path uses the same distinction between read evidence and input receipt
 
 ### Bounded discovery
 
-`desktop/accessibility/inspection.rs` uses a single bounded queue. Branch cost multiplies by sibling count, with provider order breaking ties. Known routes to focus or document content can lower cost. The ordinary walk still checks scope and visibility. A late compact branch can displace lower-priority work. Result selection favours focus, actionable content and lower cost, including required ancestors together. The response restores traversal order after selection. The 48-entry budget and incomplete-coverage diagnostics remain.
+`desktop/accessibility/inspection.rs` uses a single bounded queue. Sibling branches take turns. Each branch divides its turns among its own children, so a single-child wrapper has no effect. This matters even with two long lists. Giving every item in a list the same cost based on its width let a 48-item list take the entire response ahead of a 49-item list. The two lists now interleave. The queue keeps the earliest turns and breaks ties in provider order. The same priority follows a verified candidate into result selection.
 
-Branch cost only schedules work. A broad table may be the important content. A known group or query is better evidence than a global ranking. Virtualized rows can be absent from the native tree. No ordering can manufacture reliable identities for those rows.
+Known routes to focus or document content can advance a branch. Entering a visible document requests its extents to start lazy geometry loading. Each control still needs its own bounds and hit checks. Selection favours focus and actionable controls, includes required ancestors together, and restores traversal order for the response. The 48-entry budget and incomplete-coverage diagnostics remain.
+
+Scheduling cannot infer relevance. A broad table may be the important content. A known group or query is better evidence than a global ranking. Virtualized rows can be absent from the native tree. No ordering can manufacture reliable identities for those rows.
 
 ### Local perception
 

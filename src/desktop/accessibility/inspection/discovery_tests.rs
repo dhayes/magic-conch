@@ -12,7 +12,7 @@ fn unlabelled_wrappers_do_not_hide_a_small_branch_beside_a_wide_one() {
         for depth in 1..MAX_DEPTH {
             for roots in [[0, 1], [1, 0]] {
                 let mut pending = Frontier::new(MAX_NODES, HashSet::new());
-                pending.enqueue(1, roots.map(path).to_vec(), &[], None);
+                pending.enqueue(Turns::ROOT, roots.map(path).to_vec(), &[], None);
                 let mut ranked = Vec::new();
                 let mut compact = None;
                 let mut visited = 0;
@@ -21,18 +21,18 @@ fn unlabelled_wrappers_do_not_hide_a_small_branch_beside_a_wide_one() {
                         .filter_map(|_| pending.pop())
                         .collect();
                     visited += batch.len();
-                    for (cost, node) in batch {
+                    for (turn, node) in batch {
                         let id: usize = node.path.as_str()[2..].parse().unwrap();
                         if id == 0 {
                             let list = (0..width).map(|n| path(depth + n + 1)).collect();
-                            pending.enqueue(cost, list, &[], None);
+                            pending.enqueue(turn, list, &[], None);
                         } else if id < depth {
-                            pending.enqueue(cost, vec![path(id + 1)], &[], None);
+                            pending.enqueue(turn, vec![path(id + 1)], &[], None);
                         } else {
                             if id == depth {
                                 compact = Some(ranked.len());
                             }
-                            ranked.push((true, false, cost, ranked.len()));
+                            ranked.push((true, false, turn.first, ranked.len()));
                         }
                     }
                     assert!(pending.nodes.len() <= MAX_NODES);
@@ -43,6 +43,27 @@ fn unlabelled_wrappers_do_not_hide_a_small_branch_beside_a_wide_one() {
                 assert_eq!(selected.len(), MAX_RESULTS);
                 assert!(partial.is_some());
             }
+        }
+    }
+}
+
+#[test]
+fn two_large_lists_share_a_truncated_response_in_either_order() {
+    for width in [MAX_RESULTS, MAX_RESULTS + 1, 4 * MAX_RESULTS] {
+        for widths in [[width, MAX_RESULTS], [MAX_RESULTS, width]] {
+            let mut queue = Frontier::new(MAX_RESULTS, HashSet::new());
+            queue.enqueue(Turns::ROOT, vec![path(0), path(1)], &[], None);
+            let lists = [queue.pop().unwrap().0, queue.pop().unwrap().0];
+            for (side, (turn, count)) in lists.into_iter().zip(widths).enumerate() {
+                let items = (0..count).map(|i| path(2 + 2 * i + side)).collect();
+                queue.enqueue(turn, items, &[], Some(side));
+            }
+            let mut counts = [0usize, 0];
+            while let Some((_, node)) = queue.pop() {
+                counts[node.parent.unwrap()] += 1;
+            }
+            assert_eq!(counts.iter().sum::<usize>(), MAX_RESULTS);
+            assert!(counts[0].abs_diff(counts[1]) <= 1);
         }
     }
 }
@@ -78,8 +99,8 @@ fn truncation_preserves_focus_and_complete_context_even_with_shared_parents() {
 #[test]
 fn a_late_provider_hint_can_displace_ordinary_work_in_a_full_queue() {
     let mut queue = Frontier::new(2, HashSet::from([path(3)]));
-    assert!(queue.enqueue(1, vec![path(1), path(2)], &[], None));
-    assert!(!queue.enqueue(u64::MAX, vec![path(3), path(4)], &[], None));
+    assert!(queue.enqueue(Turns::ROOT, vec![path(1), path(2)], &[], None));
+    assert!(!queue.enqueue(Turns::ROOT, vec![path(3), path(4)], &[], None));
     assert_eq!(queue.pop().unwrap().1.path, path(3));
     assert_eq!(queue.pop().unwrap().1.path, path(1));
     assert!(queue.pop().is_none());

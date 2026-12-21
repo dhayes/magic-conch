@@ -73,6 +73,8 @@ jobs:
           # Ensure the real descendant cleanup tests run on this hosted Linux kernel.
           test -r /proc/thread-self/children
           cargo +stable test --locked --features desktop
+      - name: Check the standalone Wayland capture build
+        run: cargo +stable check --locked --features wayland
       - name: Lint the native desktop adapter and its tests
         run: cargo +stable clippy --locked --all-targets --features desktop
       - name: Test X11 input and warm capture on a virtual display

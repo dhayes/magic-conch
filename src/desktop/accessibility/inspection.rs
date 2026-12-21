@@ -405,12 +405,33 @@ struct Pending {
     parent: Option<usize>,
 }
 
-// Divide each branch's share of the scan among its children. The cost
-// represents the inverse share, so unary wrappers are free and a wide
-// subtree cannot outrank a narrow sibling simply by filling the queue.
-// Use the same cost when fitting verified controls into the reply.
+// Siblings take turns, and each branch divides its own turns among its
+// children. For two lists this yields 1, 3, 5, ... and 2, 4, 6, ... regardless
+// of their sizes. A single-child wrapper preserves the exact same schedule.
+#[derive(Clone, Copy)]
+struct Turns {
+    first: u64,
+    stride: u64,
+}
+
+impl Turns {
+    const ROOT: Self = Self {
+        first: 1,
+        stride: 1,
+    };
+
+    fn child(self, index: usize, width: usize) -> Self {
+        Self {
+            first: self
+                .first
+                .saturating_add(self.stride.saturating_mul(index as u64)),
+            stride: self.stride.saturating_mul(width as u64),
+        }
+    }
+}
+
 struct Frontier {
-    nodes: BTreeMap<(u64, usize), Pending>,
+    nodes: BTreeMap<(u64, usize), (Turns, Pending)>,
     sequence: usize,
     routes: HashSet<OwnedObjectPath>,
     limit: usize,
@@ -426,11 +447,11 @@ impl Frontier {
         }
     }
 
-    // Preserve provider order on ties. A late narrow branch can displace
-    // queued work from a wider one. Either kind of omission is partial.
+    // Keep the earliest turns in the bounded queue. Break ties in provider
+    // order, including when deep branches saturate the counter.
     fn enqueue(
         &mut self,
-        cost: u64,
+        turns: Turns,
         children: Vec<OwnedObjectPath>,
         ancestors: &[Ancestor],
         parent: Option<usize>,
@@ -439,13 +460,20 @@ impl Frontier {
             return children.is_empty();
         }
         let complete = self.nodes.len() + children.len() <= self.limit;
-        let cost = cost.saturating_mul(children.len() as u64);
-        for path in children {
-            let cost = if self.routes.contains(&path) { 1 } else { cost };
+        let width = children.len();
+        for (index, path) in children.into_iter().enumerate() {
+            let turn = if self.routes.contains(&path) {
+                Turns {
+                    first: 0,
+                    stride: 1,
+                }
+            } else {
+                turns.child(index, width)
+            };
             if self.nodes.len() == self.limit
                 && let Some(last) = self.nodes.last_entry()
             {
-                if last.key().0 <= cost {
+                if last.key().0 <= turn.first {
                     continue;
                 }
                 last.remove();
@@ -455,14 +483,14 @@ impl Frontier {
                 ancestors: ancestors.to_vec(),
                 parent,
             };
-            self.nodes.insert((cost, self.sequence), node);
+            self.nodes.insert((turn.first, self.sequence), (turn, node));
             self.sequence += 1;
         }
         complete
     }
 
-    fn pop(&mut self) -> Option<(u64, Pending)> {
-        self.nodes.pop_first().map(|((cost, _), node)| (cost, node))
+    fn pop(&mut self) -> Option<(Turns, Pending)> {
+        self.nodes.pop_first().map(|(_, item)| item)
     }
 }
 
@@ -796,11 +824,12 @@ async fn inspect_inner(
         HashSet::new()
     };
     let mut pending = Frontier::new(queue_limit, routes);
+    let root = Turns::ROOT;
     let mut ancestor_bounds = Vec::new();
     if let Some(reference) = within {
         let (_, bounds) = window.resolve(reference).await?;
         ancestor_bounds = bounds;
-        if !pending.enqueue(1, vec![reference.node.clone()], &reference.ancestors, None) {
+        if !pending.enqueue(root, vec![reference.node.clone()], &reference.ancestors, None) {
             partial = Some("traversal_limit");
         }
     } else {
@@ -809,17 +838,17 @@ async fn inspect_inner(
             partial = Some("unverifiable_subtree");
         }
         visited.insert(window.path.clone());
-        pending.enqueue(1, children, &[], None);
+        pending.enqueue(root, children, &[], None);
     }
     let deadline = Instant::now() + SCAN_TIME;
     'scan: while !pending.nodes.is_empty() {
         let mut batch = Vec::with_capacity(SCAN_CONCURRENCY);
         while batch.len() < SCAN_CONCURRENCY && visited.len() < node_limit {
-            let Some((cost, node)) = pending.pop() else {
+            let Some((turn, node)) = pending.pop() else {
                 break;
             };
             if visited.insert(node.path.clone()) {
-                batch.push((cost, node));
+                batch.push((turn, node));
             } else {
                 partial = Some("unverifiable_subtree");
             }
@@ -833,7 +862,7 @@ async fn inspect_inner(
 
         // The parent branches are already verified. Read sibling branches
         // concurrently so a stalled read cannot hide siblings that completed.
-        let visits = batch.into_iter().enumerate().map(|(index, (cost, node))| {
+        let visits = batch.into_iter().enumerate().map(|(index, (turn, node))| {
             let window = &window;
             let query = query.as_deref();
             async move {
@@ -855,7 +884,7 @@ async fn inspect_inner(
                     Ok::<_, &'static str>(Some((parent, children)))
                 }
                 .await;
-                (index, cost, visit, expansion)
+                (index, turn, visit, expansion)
             }
         });
         let mut observations = stream::iter(visits).buffer_unordered(SCAN_CONCURRENCY);
@@ -869,7 +898,7 @@ async fn inspect_inner(
         .is_err();
         // Preserve queue order independently of when the provider replied.
         completed.sort_unstable_by_key(|(index, ..)| *index);
-        for (_, cost, visit, expansion) in completed {
+        for (_, turn, visit, expansion) in completed {
             if let Some(found) = visit.status_match {
                 witness = Some(found);
                 break 'scan;
@@ -881,13 +910,13 @@ async fn inspect_inner(
                 .is_some_and(|candidate| group_role(candidate.identity.role).is_some())
                 .then_some(candidates.len());
             if let Some(candidate) = visit.candidate {
-                candidates.push((cost, candidate));
+                candidates.push((turn.first, candidate));
             }
             if visit.incomplete || expansion.is_err() {
                 partial = Some("unverifiable_subtree");
             }
             if let Ok(Some((parent, children))) = expansion
-                && !pending.enqueue(cost, children, &parent.ancestors, group.or(parent.parent))
+                && !pending.enqueue(turn, children, &parent.ancestors, group.or(parent.parent))
             {
                 partial = Some("traversal_limit");
             }
@@ -1001,7 +1030,7 @@ fn select_nodes(
     let mut ranked = Vec::new();
     let in_scope =
         |i: usize| !document_only || has_document_ancestor(&candidates[i].1.identity.ancestors);
-    for (index, (cost, node)) in candidates.iter().enumerate() {
+    for (index, (turn, node)) in candidates.iter().enumerate() {
         let ok = visible(node.bounds) && node.parent.is_none_or(|parent| eligible[parent]);
         eligible.push(ok);
         if !ok {
@@ -1015,7 +1044,7 @@ fn select_nodes(
             ranked.push((
                 node.fields["focused"] != true,
                 group_role(node.identity.role).is_some(),
-                *cost,
+                *turn,
                 index,
             ));
         }
